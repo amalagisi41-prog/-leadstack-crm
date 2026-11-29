@@ -47,6 +47,8 @@ export interface SiteHealthInputs {
   hasBookingPage: boolean;
   webChatEnabled: boolean;
   businessEmailVerified: boolean;
+  /** Texting registration progress from the A2P wizard; omitted = no task. */
+  a2p?: { complete: boolean; label: string };
 }
 
 export interface BusinessEmailVerificationInputs {
@@ -251,6 +253,20 @@ export function buildSiteHealthTasks(
       href: "/dashboard/settings",
       action: "Verify email",
     },
+    ...(inputs.a2p
+      ? [
+          {
+            id: "a2p",
+            title: "Register your business for texting",
+            detail: inputs.a2p.complete
+              ? "Your texting registration has everything carriers need."
+              : `US carriers require this before you text customers. ${inputs.a2p.label}.`,
+            complete: inputs.a2p.complete,
+            href: "/dashboard/settings?tab=messaging#a2p",
+            action: "Continue registration",
+          },
+        ]
+      : []),
   ];
 }
 

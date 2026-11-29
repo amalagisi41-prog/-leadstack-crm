@@ -4,48 +4,57 @@ import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { requireSubAccountAdmin } from "@/lib/auth/require-tenancy";
 import { getAdminDb } from "@/lib/firebase/admin";
-import { emailIsConfigured, sendEmail } from "@/lib/comms/resend";
-import type { GoogleWorkspaceConfig } from "@/types/tenancy";
-import type { A2pCarrierStatus, A2pRegistration, SubAccountDoc } from "@/types";
+import { writeA2pEin } from "@/lib/comms/sub-account-secrets";
+import { normalizeEin, MAX_SAMPLES } from "@/lib/a2p/registration";
+import type { A2pRegistration, SubAccountDoc } from "@/types";
 
-const VALID_STATUSES: A2pCarrierStatus[] = [
-  "not_started",
-  "draft",
-  "submitted",
-  "in_review",
-  "approved",
-  "rejected",
-];
+/**
+ * Saves the A2P wizard's draft. Phase 1–2: collection only.
+ *
+ * Status is NOT client-settable any more. It used to be a dropdown the
+ * customer set by hand, which recorded nothing a carrier knew about. Real
+ * status arrives with submission (phase 4); until then a registration stays
+ * "draft" once any field is saved. A free-text note may still be kept.
+ */
 
 function str(value: unknown, max = 500): string {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
 }
 
-function strArray(value: unknown, maxItems = 3, maxChars = 280): string[] {
-  if (!Array.isArray(value)) return [];
-  return value
-    .filter((item): item is string => typeof item === "string")
-    .map((item) => item.trim().slice(0, maxChars))
-    .filter(Boolean)
-    .slice(0, maxItems);
-}
+const TEXT_FIELDS: Array<[keyof A2pRegistration, number]> = [
+  ["businessLegalName", 200],
+  ["businessType", 100],
+  ["entityType", 40],
+  ["supportEmail", 200],
+  ["supportPhone", 60],
+  ["websiteUrl", 300],
+  ["street", 200],
+  ["city", 100],
+  ["state", 2],
+  ["zip", 10],
+  ["repFirstName", 100],
+  ["repLastName", 100],
+  ["repEmail", 200],
+  ["repPhone", 60],
+  ["useCase", 60],
+  ["useCaseSummary", 1000],
+  ["optInMethod", 40],
+  ["optInDescription", 1000],
+  ["optInEvidenceUrl", 300],
+  ["privacyUrl", 300],
+  ["termsUrl", 300],
+];
 
-function normalizeStatus(value: unknown): A2pCarrierStatus {
-  return VALID_STATUSES.includes(value as A2pCarrierStatus)
-    ? (value as A2pCarrierStatus)
-    : "draft";
-}
-
-function buildDefaultRegistration(subName: string | null | undefined): A2pRegistration {
+function defaults(): A2pRegistration {
   return {
     status: "not_started",
-    businessLegalName: subName ?? "",
+    businessLegalName: "",
     businessType: "",
     supportEmail: "",
     supportPhone: "",
     websiteUrl: "",
     useCaseSummary: "",
-    sampleMessages: ["", "", ""],
+    sampleMessages: ["", ""],
     emailUpdates: true,
     updateEmail: null,
     lastStatusNote: null,
@@ -54,82 +63,6 @@ function buildDefaultRegistration(subName: string | null | undefined): A2pRegist
     approvedAt: null,
     rejectedAt: null,
   };
-}
-
-function mergeRegistration(
-  existing: A2pRegistration | null | undefined,
-  subName: string | null | undefined,
-  body: Record<string, unknown>,
-): A2pRegistration {
-  const base = existing ?? buildDefaultRegistration(subName);
-  const nextStatus = normalizeStatus(body.status ?? base.status);
-
-  return {
-    ...base,
-    status: nextStatus,
-    businessLegalName: str(body.businessLegalName ?? base.businessLegalName, 200),
-    businessType: str(body.businessType ?? base.businessType, 100),
-    supportEmail: str(body.supportEmail ?? base.supportEmail, 200),
-    supportPhone: str(body.supportPhone ?? base.supportPhone, 60),
-    websiteUrl: str(body.websiteUrl ?? base.websiteUrl, 300),
-    useCaseSummary: str(body.useCaseSummary ?? base.useCaseSummary, 1000),
-    sampleMessages: (() => {
-      const provided = strArray(body.sampleMessages, 3, 280);
-      if (provided.length === 0) return base.sampleMessages;
-      return [provided[0] ?? "", provided[1] ?? "", provided[2] ?? ""];
-    })(),
-    emailUpdates:
-      typeof body.emailUpdates === "boolean"
-        ? body.emailUpdates
-        : base.emailUpdates,
-    updateEmail: str(body.updateEmail ?? base.updateEmail, 200) || null,
-    lastStatusNote: str(body.lastStatusNote ?? base.lastStatusNote, 500) || null,
-    lastStatusChangedAt: base.lastStatusChangedAt,
-    submittedAt: base.submittedAt,
-    approvedAt: base.approvedAt,
-    rejectedAt: base.rejectedAt,
-  };
-}
-
-function statusLabel(status: A2pCarrierStatus): string {
-  switch (status) {
-    case "not_started":
-      return "Not started";
-    case "draft":
-      return "Draft";
-    case "submitted":
-      return "Submitted";
-    case "in_review":
-      return "In review";
-    case "approved":
-      return "Approved";
-    case "rejected":
-      return "Rejected";
-  }
-}
-
-async function maybeSendStatusEmail(input: {
-  subAccountName: string;
-  status: A2pCarrierStatus;
-  note: string | null;
-  to: string | null;
-  subAccountId?: string;
-  googleWorkspaceConfig?: GoogleWorkspaceConfig | null;
-}) {
-  if (!input.to || !emailIsConfigured()) return;
-
-  const subject = `A2P registration update: ${statusLabel(input.status)}`;
-  const noteBlock = input.note ? `\n\nNote: ${input.note}` : "";
-  const text = `Your A2P registration for ${input.subAccountName} is now marked "${statusLabel(
-    input.status,
-  )}".${noteBlock}\n\nYou can review it anytime inside AgentStack under Settings → Messaging → A2P registration.`;
-  const html = `<p>Your A2P registration for <strong>${input.subAccountName}</strong> is now marked <strong>${statusLabel(
-    input.status,
-  )}</strong>.</p>${
-    input.note ? `<p><strong>Note:</strong> ${input.note}</p>` : ""
-  }<p>You can review it anytime inside AgentStack under <strong>Settings → Messaging → A2P registration</strong>.</p>`;
-
-  await sendEmail({ to: input.to, subject, text, html, subAccountId: input.subAccountId, googleWorkspaceConfig: input.googleWorkspaceConfig });
 }
 
 export async function PATCH(
@@ -147,52 +80,62 @@ export async function PATCH(
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const db = getAdminDb();
-  const ref = db.doc(`subAccounts/${subAccountId}`);
+  const ref = getAdminDb().doc(`subAccounts/${subAccountId}`);
   const snap = await ref.get();
   if (!snap.exists) {
-    return NextResponse.json({ error: "Sub-account not found" }, { status: 404 });
+    return NextResponse.json({ error: "Workspace not found" }, { status: 404 });
   }
-
   const sub = snap.data() as SubAccountDoc;
-  const existing = sub.a2pRegistration ?? null;
-  const next = mergeRegistration(existing, sub.name, body);
-  const statusChanged = existing?.status !== next.status;
+  const next: A2pRegistration = { ...defaults(), ...(sub.a2pRegistration ?? {}) };
 
-  const updates: Record<string, unknown> = {
-    a2pRegistration: next,
-    updatedAt: FieldValue.serverTimestamp(),
-  };
-
-  if (statusChanged) {
-    updates["a2pRegistration.lastStatusChangedAt"] = FieldValue.serverTimestamp();
-    if (next.status === "submitted" || next.status === "in_review") {
-      updates["a2pRegistration.submittedAt"] = FieldValue.serverTimestamp();
-    }
-    if (next.status === "approved") {
-      updates["a2pRegistration.approvedAt"] = FieldValue.serverTimestamp();
-    }
-    if (next.status === "rejected") {
-      updates["a2pRegistration.rejectedAt"] = FieldValue.serverTimestamp();
+  for (const [key, max] of TEXT_FIELDS) {
+    if (key in body) {
+      let v = str(body[key], max);
+      if (key === "state") v = v.toUpperCase();
+      (next as unknown as Record<string, unknown>)[key] = v;
     }
   }
-
-  await ref.set(updates, { merge: true });
-
-  if (statusChanged && next.emailUpdates) {
-    try {
-      await maybeSendStatusEmail({
-        subAccountName: sub.name ?? "your workspace",
-        status: next.status,
-        note: next.lastStatusNote,
-        to: next.updateEmail || next.supportEmail || null,
-        subAccountId,
-        googleWorkspaceConfig: sub?.googleWorkspaceConfig,
-      });
-    } catch (err) {
-      console.warn("[a2p-registration] status email failed", err);
-    }
+  if (Array.isArray(body.sampleMessages)) {
+    next.sampleMessages = body.sampleMessages
+      .filter((m): m is string => typeof m === "string")
+      .map((m) => m.trim().slice(0, 640))
+      .slice(0, MAX_SAMPLES);
+  }
+  if (typeof body.emailUpdates === "boolean") next.emailUpdates = body.emailUpdates;
+  if ("updateEmail" in body) next.updateEmail = str(body.updateEmail, 200) || null;
+  if ("lastStatusNote" in body) next.lastStatusNote = str(body.lastStatusNote, 500) || null;
+  if (typeof body.wizardStep === "number" && body.wizardStep >= 1 && body.wizardStep <= 5) {
+    next.wizardStep = Math.round(body.wizardStep);
+  }
+  // Changing a URL invalidates its last reachability check.
+  if ("privacyUrl" in body && body.privacyUrl !== sub.a2pRegistration?.privacyUrl) {
+    next.privacyUrlOk = null;
+    next.privacyMentionsMobile = null;
+  }
+  if ("termsUrl" in body && body.termsUrl !== sub.a2pRegistration?.termsUrl) {
+    next.termsUrlOk = null;
   }
 
+  // EIN: validated, stored server-only, only the last four kept on the doc.
+  if (typeof body.ein === "string" && body.ein.trim()) {
+    const ein = normalizeEin(body.ein);
+    if (!ein) {
+      return NextResponse.json(
+        { error: "That EIN doesn't look right. It's 9 digits, written like 12-3456789." },
+        { status: 400 },
+      );
+    }
+    await writeA2pEin(subAccountId, ein);
+    next.einSet = true;
+    next.einLast4 = ein.slice(-4);
+  }
+
+  // Phase 1–2 never submits, so the only status the server sets is "draft".
+  if (next.status === "not_started") next.status = "draft";
+
+  await ref.set(
+    { a2pRegistration: next, updatedAt: FieldValue.serverTimestamp() },
+    { merge: true },
+  );
   return NextResponse.json({ ok: true, registration: next });
 }

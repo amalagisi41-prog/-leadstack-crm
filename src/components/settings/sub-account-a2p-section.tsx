@@ -1,435 +1,440 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Loader2, Mail, Radio } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Circle, FileUp, Loader2, Lock, Radio } from "lucide-react";
 import { useSubAccount } from "@/context/sub-account-context";
-import { formatRelativeTime } from "@/lib/format";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import type { A2pCarrierStatus, A2pRegistration } from "@/types";
+import {
+  A2P_ENTITY_TYPES,
+  A2P_OPT_IN_METHODS,
+  A2P_STEPS,
+  A2P_USE_CASES,
+  MAX_SAMPLES,
+  a2pTrackFor,
+  checkCompleteness,
+  checkSamples,
+  draftFromStored,
+  maskEin,
+  normalizeEin,
+  type A2pDraft,
+  type A2pEntityType,
+  type A2pOptInMethod,
+} from "@/lib/a2p/registration";
+import type { A2pRegistration } from "@/types";
 
-const STATUS_LABEL: Record<A2pCarrierStatus, string> = {
-  not_started: "Not started",
-  draft: "Draft",
-  submitted: "Submitted",
-  in_review: "In review",
-  approved: "Approved",
-  rejected: "Rejected",
-};
-
-const STATUS_TONE: Record<A2pCarrierStatus, string> = {
-  not_started: "bg-muted text-muted-foreground",
-  draft: "bg-blue-500/10 text-blue-700 dark:text-blue-300",
-  submitted: "bg-amber-500/10 text-amber-700 dark:text-amber-300",
-  in_review: "bg-violet-500/10 text-violet-700 dark:text-violet-300",
-  approved: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  rejected: "bg-rose-500/10 text-rose-700 dark:text-rose-300",
-};
-
-const NATIVE_SELECT_CLASSES =
+const SELECT =
   "flex h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm text-foreground outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 [&_option]:bg-background [&_option]:text-foreground";
 
-function buildDefaultRegistration(
-  subAccountName: string | null | undefined,
-): A2pRegistration {
-  return {
-    status: "not_started",
-    businessLegalName: subAccountName ?? "",
-    businessType: "",
-    supportEmail: "",
-    supportPhone: "",
-    websiteUrl: "",
-    useCaseSummary: "",
-    sampleMessages: ["", "", ""],
-    emailUpdates: true,
-    updateEmail: null,
-    lastStatusNote: null,
-    lastStatusChangedAt: null,
-    submittedAt: null,
-    approvedAt: null,
-    rejectedAt: null,
-  };
+const toDraft = (r: A2pRegistration | null | undefined): A2pDraft => draftFromStored(r);
+
+function Field({ id, label, hint, children }: { id: string; label: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <div className="space-y-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      {children}
+      {hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}
+    </div>
+  );
 }
 
-function ensureSamples(values: string[] | null | undefined): [string, string, string] {
-  return [values?.[0] ?? "", values?.[1] ?? "", values?.[2] ?? ""];
+function Missing({ items }: { items: string[] }) {
+  if (items.length === 0) {
+    return (
+      <p className="flex items-center gap-1.5 text-sm text-emerald-700 dark:text-emerald-400">
+        <CheckCircle2 className="h-4 w-4" /> This step is complete.
+      </p>
+    );
+  }
+  return (
+    <div className="rounded-lg border border-amber-300/60 bg-amber-50 p-3 text-sm dark:border-amber-500/30 dark:bg-amber-500/10">
+      <p className="font-medium">Still needed on this step:</p>
+      <ul className="mt-1 list-disc space-y-0.5 pl-5">
+        {items.map((m) => (
+          <li key={m}>{m}</li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
+/**
+ * A2P 10DLC registration as a guided wizard (phase 1–2 of the rebuild).
+ *
+ * Collects a complete, carrier-shaped dataset and names exactly what's
+ * missing. It never pretends to submit: real submission to Twilio arrives in
+ * a later phase, and the Review step says so in plain words.
+ */
 export function SubAccountA2pSection() {
-  const { subAccountId, subAccount, isAdmin } = useSubAccount();
-  const snapshot = subAccount?.a2pRegistration ?? null;
-
-  const [businessLegalName, setBusinessLegalName] = useState("");
-  const [businessType, setBusinessType] = useState("");
-  const [supportEmail, setSupportEmail] = useState("");
-  const [supportPhone, setSupportPhone] = useState("");
-  const [websiteUrl, setWebsiteUrl] = useState("");
-  const [useCaseSummary, setUseCaseSummary] = useState("");
-  const [sampleMessages, setSampleMessages] = useState<[string, string, string]>([
-    "",
-    "",
-    "",
-  ]);
-  const [emailUpdates, setEmailUpdates] = useState(true);
-  const [updateEmail, setUpdateEmail] = useState("");
-  const [status, setStatus] = useState<A2pCarrierStatus>("not_started");
-  const [lastStatusNote, setLastStatusNote] = useState("");
+  const { subAccountId, subAccount, isAdmin, saPath } = useSubAccount();
+  const saved = subAccount?.a2pRegistration ?? null;
+  const [draft, setDraft] = useState<A2pDraft>(() => toDraft(saved));
+  const [step, setStep] = useState<number>(saved?.wizardStep ?? 1);
+  const [ein, setEin] = useState("");
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const hydrated = useRef(false);
 
+  // Hydrate once from the live doc; later snapshots mustn't wipe typing.
   useEffect(() => {
-    const next = snapshot ?? buildDefaultRegistration(subAccount?.name);
-    setBusinessLegalName(next.businessLegalName);
-    setBusinessType(next.businessType);
-    setSupportEmail(next.supportEmail);
-    setSupportPhone(next.supportPhone);
-    setWebsiteUrl(next.websiteUrl);
-    setUseCaseSummary(next.useCaseSummary);
-    setSampleMessages(ensureSamples(next.sampleMessages));
-    setEmailUpdates(next.emailUpdates);
-    setUpdateEmail(next.updateEmail ?? "");
-    setStatus(next.status);
-    setLastStatusNote(next.lastStatusNote ?? "");
-  }, [snapshot, subAccount?.name, subAccountId]);
+    if (!hydrated.current && subAccount) {
+      hydrated.current = true;
+      setDraft(toDraft(subAccount.a2pRegistration));
+      setStep(subAccount.a2pRegistration?.wizardStep ?? 1);
+    }
+  }, [subAccount]);
 
-  const statusLabel = STATUS_LABEL[status];
-  const stepOneDone = useMemo(
-    () =>
-      !!businessLegalName.trim() &&
-      !!businessType.trim() &&
-      !!supportEmail.trim() &&
-      !!supportPhone.trim() &&
-      !!websiteUrl.trim(),
-    [businessLegalName, businessType, supportEmail, supportPhone, websiteUrl],
-  );
-  const stepTwoDone = useMemo(
-    () =>
-      !!useCaseSummary.trim() &&
-      sampleMessages.filter((message) => message.trim().length > 0).length >= 2,
-    [sampleMessages, useCaseSummary],
-  );
-  const stepThreeDone = status === "submitted" || status === "in_review" || status === "approved";
+  // Suggest a legal name from the Business Blueprint, never the short
+  // workspace name (e.g. "Main") — that isn't anyone's legal name.
+  useEffect(() => {
+    if (draft.businessLegalName && draft.businessLegalName !== subAccount?.name) return;
+    let cancelled = false;
+    fetch(`/api/sub-accounts/${subAccountId}/business-profile`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { profile?: { brokerage?: string; agentName?: string; website?: string; email?: string; phone?: string } } | null) => {
+        const p = data?.profile;
+        if (cancelled || !p) return;
+        setDraft((d) => ({
+          ...d,
+          businessLegalName:
+            d.businessLegalName && d.businessLegalName !== subAccount?.name
+              ? d.businessLegalName
+              : p.brokerage || p.agentName || "",
+          websiteUrl: d.websiteUrl || p.website || "",
+          supportEmail: d.supportEmail || p.email || "",
+          supportPhone: d.supportPhone || p.phone || "",
+        }));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+    // Run once per workspace.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subAccountId]);
 
-  if (!isAdmin) return null;
+  const hasNumber = !!subAccount?.twilioConfig?.enabled && !!subAccount?.twilioConfig?.fromNumber;
+  const completeness = useMemo(() => checkCompleteness(draft, { hasNumber }), [draft, hasNumber]);
+  const gapFor = (id: string) => completeness.gaps.find((g) => g.step === id)?.missing ?? [];
+  const track = a2pTrackFor(draft.entityType);
+  const sampleCheck = checkSamples(draft.sampleMessages, draft.businessLegalName);
+  const set = <K extends keyof A2pDraft>(key: K, value: A2pDraft[K]) =>
+    setDraft((d) => ({ ...d, [key]: value }));
 
-  async function save(nextStatus?: A2pCarrierStatus) {
+  async function save(nextStep?: number) {
+    if (!isAdmin) return;
+    if (ein.trim() && !normalizeEin(ein)) {
+      toast.error("That EIN doesn't look right. It's 9 digits, written like 12-3456789.");
+      return;
+    }
     setSaving(true);
     try {
-      const res = await fetch(
-        `/api/sub-accounts/${subAccountId}/a2p-registration`,
-        {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            businessLegalName,
-            businessType,
-            supportEmail,
-            supportPhone,
-            websiteUrl,
-            useCaseSummary,
-            sampleMessages,
-            emailUpdates,
-            updateEmail,
-            status: nextStatus ?? status,
-            lastStatusNote,
-          }),
-        },
-      );
-      const data = (await res.json().catch(() => ({}))) as {
-        ok?: boolean;
-        error?: string;
-      };
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error ?? "Failed to save A2P setup.");
+      const { einSet: _a, einLast4: _b, einDocumentName: _c, privacyUrlOk: _d, termsUrlOk: _e, privacyMentionsMobile: _f, ...fields } = draft;
+      const res = await fetch(`/api/sub-accounts/${subAccountId}/a2p-registration`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...fields,
+          businessType: A2P_ENTITY_TYPES.find((t) => t.id === draft.entityType)?.label ?? "",
+          sampleMessages: draft.sampleMessages,
+          ...(ein.trim() ? { ein } : {}),
+          wizardStep: nextStep ?? step,
+        }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: string; registration?: A2pRegistration };
+      if (!res.ok) throw new Error(data.error ?? "Couldn't save. Try again.");
+      if (data.registration) {
+        setDraft((d) => ({
+          ...d,
+          einSet: data.registration?.einSet === true,
+          einLast4: data.registration?.einLast4 ?? null,
+          privacyUrlOk: data.registration?.privacyUrlOk ?? d.privacyUrlOk,
+          termsUrlOk: data.registration?.termsUrlOk ?? d.termsUrlOk,
+        }));
       }
-      if (nextStatus) setStatus(nextStatus);
-      toast.success(
-        nextStatus && nextStatus !== status
-          ? `A2P status updated to ${STATUS_LABEL[nextStatus]}.`
-          : "A2P setup saved.",
-      );
+      setEin("");
+      if (nextStep) setStep(nextStep);
+      toast.success("Saved. You can leave and pick up here later.");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to save.");
+      toast.error(err instanceof Error ? err.message : "Couldn't save.");
     } finally {
       setSaving(false);
     }
   }
 
+  async function upload(file: File) {
+    setUploading(true);
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const res = await fetch(`/api/sub-accounts/${subAccountId}/a2p-registration/document`, { method: "POST", body: form });
+      const data = (await res.json().catch(() => ({}))) as { error?: string; einDocument?: { name: string } };
+      if (!res.ok) throw new Error(data.error ?? "Upload failed.");
+      set("einDocumentName", data.einDocument?.name ?? file.name);
+      toast.success("EIN letter uploaded.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Upload failed.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function checkUrls() {
+    setChecking(true);
+    try {
+      await save();
+      const res = await fetch(`/api/sub-accounts/${subAccountId}/a2p-registration/check-urls`, { method: "POST" });
+      const data = (await res.json().catch(() => ({}))) as Partial<A2pDraft> & { error?: string };
+      if (!res.ok) throw new Error(data.error ?? "Couldn't check the links.");
+      setDraft((d) => ({
+        ...d,
+        privacyUrlOk: data.privacyUrlOk ?? null,
+        termsUrlOk: data.termsUrlOk ?? null,
+        privacyMentionsMobile: data.privacyMentionsMobile ?? null,
+      }));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't check the links.");
+    } finally {
+      setChecking(false);
+    }
+  }
+
+  const stepIds = A2P_STEPS.map((s) => s.id);
+  const current = stepIds[step - 1];
+
   return (
-    <section className="rounded-2xl border bg-card p-6">
-      <header className="mb-4 flex items-start gap-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
-          <Radio className="h-4 w-4" />
+    <section className="rounded-2xl border bg-card p-6" id="a2p">
+      <header className="mb-5 flex items-start gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#173B7A]/10 text-[#173B7A]">
+          <Radio className="h-5 w-5" />
         </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-semibold">A2P registration</h2>
-            <span
-              className={`rounded-full px-2.5 py-1 text-[11px] font-medium ${STATUS_TONE[status]}`}
-            >
-              {statusLabel}
-            </span>
-          </div>
+        <div>
+          <h2 className="text-base font-semibold">Texting registration (A2P 10DLC)</h2>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Set up your texting number for carrier review in three steps:
-            business details, messaging use-case, then submission tracking with
-            optional email updates.
+            US carriers require every business that texts customers to register who is texting and why. Fill in each step; your progress saves as you go.
           </p>
-          {snapshot?.lastStatusChangedAt && (
-            <p className="mt-2 text-xs text-muted-foreground">
-              Last carrier-status update{" "}
-              {formatRelativeTime(snapshot.lastStatusChangedAt)}.
-            </p>
-          )}
         </div>
       </header>
 
-      <div className="mb-5 grid gap-3 md:grid-cols-3">
-        {[
-          {
-            number: 1,
-            title: "Business details",
-            body: "Tell carriers who is texting, how customers can reach you, and which site the number supports.",
-            done: stepOneDone,
-          },
-          {
-            number: 2,
-            title: "Use-case + sample copy",
-            body: "Show what kind of messages you send and include real examples for registration review.",
-            done: stepTwoDone,
-          },
-          {
-            number: 3,
-            title: "Track review status",
-            body: "Keep submission status current and optionally email the operator when status changes.",
-            done: stepThreeDone,
-          },
-        ].map((step) => (
-          <div key={step.number} className="rounded-xl border bg-background p-4">
-            <div className="mb-2 flex items-center gap-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#173B7A] text-sm font-semibold text-white">
-                {step.done ? <CheckCircle2 className="h-4 w-4" /> : step.number}
-              </span>
-              <p className="text-sm font-medium">{step.title}</p>
+      {/* Progress */}
+      <ol className="mb-6 grid grid-cols-5 gap-2" aria-label="Registration steps">
+        {A2P_STEPS.map((s, i) => {
+          const done = completeness.stepsDone.includes(s.id);
+          const active = i + 1 === step;
+          return (
+            <li key={s.id}>
+              <button
+                type="button"
+                onClick={() => setStep(i + 1)}
+                className={`flex w-full flex-col items-center gap-1 rounded-lg border p-2 text-center text-xs ${active ? "border-[#173B7A] bg-[#173B7A]/5 font-medium" : "hover:bg-muted/40"}`}
+                aria-current={active ? "step" : undefined}
+              >
+                {done ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <Circle className="h-4 w-4 text-muted-foreground" />}
+                <span>{i + 1}. {s.label}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+
+      {current === "number" && (
+        <div className="space-y-4">
+          <p className="text-sm">Registration covers a specific phone number, so the number comes first.</p>
+          {hasNumber ? (
+            <p className="rounded-lg border bg-background p-3 text-sm">
+              This workspace texts from <strong>{subAccount?.twilioConfig?.fromNumber}</strong>.
+            </p>
+          ) : (
+            <div className="rounded-lg border bg-background p-3 text-sm">
+              <p className="font-medium">No phone number yet.</p>
+              <p className="mt-1 text-muted-foreground">
+                Buying a number inside AgentStack is coming in the next update. Until then you can connect your own Twilio number under{" "}
+                <Link href={`${saPath("/dashboard/settings")}?tab=messaging#sms`} className="text-primary underline underline-offset-2">Settings → SMS</Link>{" "}
+                (advanced). You can fill in the next steps now either way.
+              </p>
             </div>
-            <p className="text-xs text-muted-foreground">{step.body}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="space-y-5">
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="a2p-legal-name">Business legal name</Label>
-            <Input
-              id="a2p-legal-name"
-              value={businessLegalName}
-              onChange={(e) => setBusinessLegalName(e.target.value)}
-              placeholder="AgentStack Realty LLC"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="a2p-business-type">Business type</Label>
-            <select
-              id="a2p-business-type"
-              value={businessType}
-              onChange={(e) => setBusinessType(e.target.value)}
-              className={NATIVE_SELECT_CLASSES}
-            >
-              <option value="">Choose one…</option>
-              <option value="sole_proprietor">Sole proprietor</option>
-              <option value="llc">LLC</option>
-              <option value="corporation">Corporation</option>
-              <option value="partnership">Partnership</option>
-              <option value="brokerage">Brokerage</option>
-              <option value="team">Team</option>
-            </select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="a2p-support-email">Support email</Label>
-            <Input
-              id="a2p-support-email"
-              type="email"
-              value={supportEmail}
-              onChange={(e) => setSupportEmail(e.target.value)}
-              placeholder="name@example.com"
-            />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="a2p-support-phone">Support phone</Label>
-            <Input
-              id="a2p-support-phone"
-              value={supportPhone}
-              onChange={(e) => setSupportPhone(e.target.value)}
-              placeholder="+1 203 555 0199"
-            />
-          </div>
-          <div className="space-y-1.5 md:col-span-2">
-            <Label htmlFor="a2p-website">Website URL</Label>
-            <Input
-              id="a2p-website"
-              value={websiteUrl}
-              onChange={(e) => setWebsiteUrl(e.target.value)}
-              placeholder="https://yourbrand.com"
-            />
-          </div>
+          )}
+          <Missing items={gapFor("number")} />
         </div>
+      )}
 
-        <div className="space-y-1.5">
-          <Label htmlFor="a2p-use-case">Messaging use-case summary</Label>
-          <Textarea
-            id="a2p-use-case"
-            value={useCaseSummary}
-            onChange={(e) => setUseCaseSummary(e.target.value)}
-            rows={3}
-            placeholder="We text new buyer and seller inquiries, confirm showings, send listing docs, and follow up on requested callbacks."
-          />
-          <p className="text-[11px] text-muted-foreground">
-            Keep this plain and specific. Think: what the customer opted in for,
-            what messages they receive, and why those messages matter.
-          </p>
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-3">
-          {sampleMessages.map((message, index) => (
-            <div key={index} className="space-y-1.5">
-              <Label htmlFor={`a2p-sample-${index}`}>Sample message {index + 1}</Label>
-              <Textarea
-                id={`a2p-sample-${index}`}
-                value={message}
-                onChange={(e) =>
-                  setSampleMessages((prev) => {
-                    const next = [...prev] as [string, string, string];
-                    next[index] = e.target.value;
-                    return next;
-                  })
-                }
-                rows={4}
-                placeholder={
-                  index === 0
-                    ? "Hi Sarah — thanks for requesting a showing at 47 Elmwood Ave. Are you free Saturday at 1pm or 3pm?"
-                    : index === 1
-                      ? "Just checking in on the Maplewood listing packet I sent over. Want me to resend the docs?"
-                      : "Your consultation is booked for tomorrow at 10am. Reply STOP to opt out of text reminders."
-                }
-              />
-            </div>
-          ))}
-        </div>
-
-        <div className="grid gap-4 md:grid-cols-2">
-          <div className="space-y-1.5">
-            <Label htmlFor="a2p-status">Carrier status</Label>
-            <select
-              id="a2p-status"
-              value={status}
-              onChange={(e) => setStatus(e.target.value as A2pCarrierStatus)}
-              className={NATIVE_SELECT_CLASSES}
-            >
-              {(
-                [
-                  "not_started",
-                  "draft",
-                  "submitted",
-                  "in_review",
-                  "approved",
-                  "rejected",
-                ] as const
-              ).map((value) => (
-                <option key={value} value={value}>
-                  {STATUS_LABEL[value]}
-                </option>
+      {current === "business" && (
+        <div className="space-y-5">
+          <Field id="a2p-legal" label="Business legal name" hint="Exactly as on your IRS records. A sole proprietor uses their own full name.">
+            <Input id="a2p-legal" value={draft.businessLegalName} onChange={(e) => set("businessLegalName", e.target.value)} />
+          </Field>
+          <Field id="a2p-entity" label="Business type">
+            <select id="a2p-entity" className={SELECT} value={draft.entityType} onChange={(e) => set("entityType", e.target.value as A2pEntityType)}>
+              <option value="">Choose…</option>
+              {A2P_ENTITY_TYPES.map((t) => (
+                <option key={t.id} value={t.id}>{t.label}</option>
               ))}
             </select>
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="a2p-update-email">Status update email</Label>
-            <Input
-              id="a2p-update-email"
-              type="email"
-              value={updateEmail}
-              onChange={(e) => setUpdateEmail(e.target.value)}
-              placeholder={supportEmail || "name@example.com"}
-            />
-          </div>
-          <div className="space-y-1.5 md:col-span-2">
-            <Label htmlFor="a2p-status-note">Status note</Label>
-            <Textarea
-              id="a2p-status-note"
-              value={lastStatusNote}
-              onChange={(e) => setLastStatusNote(e.target.value)}
-              rows={2}
-              placeholder="Optional: what changed, what the carrier asked for, or who should follow up next."
-            />
-          </div>
-        </div>
-
-        <div className="rounded-xl border bg-background p-4">
-          <div className="flex items-start gap-3">
-            <Checkbox
-              id="a2p-email-updates"
-              checked={emailUpdates}
-              onCheckedChange={(checked) => setEmailUpdates(checked === true)}
-            />
-            <div className="min-w-0 flex-1">
-              <Label htmlFor="a2p-email-updates" className="text-sm font-medium">
-                Email me when the carrier status changes
-              </Label>
-              <p className="mt-1 text-xs text-muted-foreground">
-                AgentStack can send a quick update when this setup moves from
-                draft to submitted, in review, approved, or rejected.
-              </p>
-              <div className="mt-3 inline-flex items-center gap-2 rounded-lg border bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
-                <Mail className="h-3.5 w-3.5" />
-                If enabled, updates go to {updateEmail || supportEmail || "the email above"}.
-              </div>
+            {draft.entityType ? (
+              <p className="text-xs text-muted-foreground">{A2P_ENTITY_TYPES.find((t) => t.id === draft.entityType)?.help}</p>
+            ) : null}
+          </Field>
+          {track === "standard" && draft.entityType ? (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field id="a2p-ein" label="EIN (tax ID)" hint={draft.einSet ? `Saved: ${maskEin(draft.einLast4)}. Enter a new one only to replace it.` : "9 digits, like 12-3456789. Stored securely and shown masked after saving."}>
+                <Input id="a2p-ein" inputMode="numeric" autoComplete="off" value={ein} onChange={(e) => setEin(e.target.value)} placeholder={draft.einSet ? maskEin(draft.einLast4) : "12-3456789"} />
+              </Field>
+              <Field id="a2p-doc" label="EIN letter (CP-575 or 147C)" hint={draft.einDocumentName ? `Uploaded: ${draft.einDocumentName}` : "PDF, PNG or JPEG up to 10 MB."}>
+                <label className="flex h-9 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm hover:bg-muted/40">
+                  {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileUp className="h-4 w-4" />}
+                  {draft.einDocumentName ? "Replace file" : "Upload file"}
+                  <input id="a2p-doc" type="file" accept="application/pdf,image/png,image/jpeg" className="sr-only" disabled={!isAdmin || uploading} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
+                </label>
+              </Field>
             </div>
+          ) : null}
+          <fieldset className="grid gap-4 sm:grid-cols-2">
+            <legend className="mb-2 text-sm font-medium">Business address</legend>
+            <Field id="a2p-street" label="Street"><Input id="a2p-street" value={draft.street} onChange={(e) => set("street", e.target.value)} /></Field>
+            <Field id="a2p-city" label="City"><Input id="a2p-city" value={draft.city} onChange={(e) => set("city", e.target.value)} /></Field>
+            <Field id="a2p-state" label="State"><Input id="a2p-state" maxLength={2} value={draft.state} onChange={(e) => set("state", e.target.value.toUpperCase())} placeholder="CT" /></Field>
+            <Field id="a2p-zip" label="ZIP"><Input id="a2p-zip" inputMode="numeric" value={draft.zip} onChange={(e) => set("zip", e.target.value)} /></Field>
+          </fieldset>
+          <div className="grid gap-4 sm:grid-cols-3">
+            <Field id="a2p-web" label="Website"><Input id="a2p-web" value={draft.websiteUrl} onChange={(e) => set("websiteUrl", e.target.value)} placeholder="https://" /></Field>
+            <Field id="a2p-semail" label="Support email" hint="Where customers can reach you."><Input id="a2p-semail" type="email" value={draft.supportEmail} onChange={(e) => set("supportEmail", e.target.value)} placeholder="name@example.com" /></Field>
+            <Field id="a2p-sphone" label="Support phone"><Input id="a2p-sphone" value={draft.supportPhone} onChange={(e) => set("supportPhone", e.target.value)} /></Field>
+          </div>
+          <fieldset className="grid gap-4 sm:grid-cols-2">
+            <legend className="mb-1 text-sm font-medium">Authorized representative</legend>
+            <p className="text-xs text-muted-foreground sm:col-span-2">The person carriers can contact about this registration. Not the same as your customer support contact.</p>
+            <Field id="a2p-rfirst" label="First name"><Input id="a2p-rfirst" value={draft.repFirstName} onChange={(e) => set("repFirstName", e.target.value)} /></Field>
+            <Field id="a2p-rlast" label="Last name"><Input id="a2p-rlast" value={draft.repLastName} onChange={(e) => set("repLastName", e.target.value)} /></Field>
+            <Field id="a2p-remail" label="Email"><Input id="a2p-remail" type="email" value={draft.repEmail} onChange={(e) => set("repEmail", e.target.value)} placeholder="name@example.com" /></Field>
+            <Field id="a2p-rphone" label="Phone"><Input id="a2p-rphone" value={draft.repPhone} onChange={(e) => set("repPhone", e.target.value)} /></Field>
+          </fieldset>
+          <Missing items={gapFor("business")} />
+        </div>
+      )}
+
+      {current === "campaign" && (
+        <div className="space-y-5">
+          <Field id="a2p-usecase" label="What will you use texting for?">
+            <select id="a2p-usecase" className={SELECT} value={draft.useCase} onChange={(e) => set("useCase", e.target.value)}>
+              <option value="">Choose…</option>
+              {A2P_USE_CASES.map((u) => (
+                <option key={u.id} value={u.id}>{u.label}: {u.help}</option>
+              ))}
+            </select>
+          </Field>
+          <Field id="a2p-summary" label="Describe your texting" hint="Who you text, why, and how often. Carriers read this.">
+            <Textarea id="a2p-summary" rows={3} value={draft.useCaseSummary} onChange={(e) => set("useCaseSummary", e.target.value)} />
+          </Field>
+          <div className="space-y-3">
+            <p className="text-sm font-medium">Sample messages ({draft.sampleMessages.length} of up to {MAX_SAMPLES})</p>
+            {draft.sampleMessages.map((m, i) => {
+              const c = sampleCheck.perSample[i];
+              return (
+                <div key={i} className="space-y-1">
+                  <Textarea aria-label={`Sample message ${i + 1}`} rows={2} value={m} onChange={(e) => set("sampleMessages", draft.sampleMessages.map((x, j) => (j === i ? e.target.value : x)))} />
+                  <p className="text-xs text-muted-foreground">
+                    {c?.segments ? `${c.segments} text segment${c.segments === 1 ? "" : "s"}${c.unicode ? " (contains special characters, so segments are shorter)" : ""}` : "Empty"}
+                    {c?.problems.length ? <span className="text-amber-700 dark:text-amber-400"> · {c.problems.join(" ")}</span> : null}
+                  </p>
+                </div>
+              );
+            })}
+            {draft.sampleMessages.length < MAX_SAMPLES ? (
+              <Button type="button" variant="outline" size="sm" onClick={() => set("sampleMessages", [...draft.sampleMessages, ""])}>Add a sample</Button>
+            ) : null}
+          </div>
+          <fieldset className="space-y-4">
+            <legend className="text-sm font-medium">How people agree to get your texts</legend>
+            <Field id="a2p-optin" label="Opt-in method">
+              <select id="a2p-optin" className={SELECT} value={draft.optInMethod} onChange={(e) => set("optInMethod", e.target.value as A2pOptInMethod)}>
+                <option value="">Choose…</option>
+                {A2P_OPT_IN_METHODS.map((o) => (
+                  <option key={o.id} value={o.id}>{o.label}</option>
+                ))}
+              </select>
+            </Field>
+            <Field id="a2p-optin-desc" label="Describe the opt-in" hint='What they see and agree to, e.g. "Contact form with an unchecked box: I agree to receive texts from … Reply STOP to opt out."'>
+              <Textarea id="a2p-optin-desc" rows={3} value={draft.optInDescription} onChange={(e) => set("optInDescription", e.target.value)} />
+            </Field>
+            <Field id="a2p-optin-url" label="Link to the opt-in (page or screenshot)" hint={draft.optInMethod === "web_form" ? "Required for a web form." : "Optional."}>
+              <Input id="a2p-optin-url" value={draft.optInEvidenceUrl} onChange={(e) => set("optInEvidenceUrl", e.target.value)} placeholder="https://" />
+            </Field>
+          </fieldset>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field id="a2p-privacy" label="Privacy policy link" hint={draft.privacyUrlOk === true ? "Loads ✓" : draft.privacyUrlOk === false ? "Didn't load" : "Not checked yet"}>
+              <Input id="a2p-privacy" value={draft.privacyUrl} onChange={(e) => { set("privacyUrl", e.target.value); set("privacyUrlOk", null); set("privacyMentionsMobile", null); }} placeholder="https://" />
+            </Field>
+            <Field id="a2p-terms" label="Terms of service link" hint={draft.termsUrlOk === true ? "Loads ✓" : draft.termsUrlOk === false ? "Didn't load" : "Not checked yet"}>
+              <Input id="a2p-terms" value={draft.termsUrl} onChange={(e) => { set("termsUrl", e.target.value); set("termsUrlOk", null); }} placeholder="https://" />
+            </Field>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="button" variant="outline" size="sm" disabled={!isAdmin || checking || saving} onClick={checkUrls}>
+              {checking ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}Check both links
+            </Button>
+            <Link href={saPath("/site-health")} className="text-xs text-primary underline underline-offset-2">Privacy and terms in Site Health</Link>
+          </div>
+          {draft.privacyMentionsMobile === false ? (
+            <p className="flex gap-2 rounded-lg border border-amber-300/60 bg-amber-50 p-3 text-sm dark:border-amber-500/30 dark:bg-amber-500/10">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+              Your privacy policy doesn&apos;t say that mobile numbers won&apos;t be shared or sold. Carriers often reject registrations without it. Add a line like: &ldquo;Mobile information will not be shared with third parties for marketing purposes.&rdquo;
+            </p>
+          ) : null}
+          <Missing items={gapFor("campaign")} />
+        </div>
+      )}
+
+      {current === "review" && (
+        <div className="space-y-4">
+          {completeness.complete ? (
+            <p className="flex items-center gap-1.5 text-sm text-emerald-700 dark:text-emerald-400"><CheckCircle2 className="h-4 w-4" /> Everything carriers need is filled in.</p>
+          ) : (
+            <div className="space-y-3">
+              <p className="text-sm font-medium">Before this can be submitted:</p>
+              {completeness.gaps.filter((g) => g.missing.length).map((g) => (
+                <div key={g.step} className="rounded-lg border bg-background p-3 text-sm">
+                  <button type="button" className="font-medium text-primary underline underline-offset-2" onClick={() => setStep(stepIds.indexOf(g.step) + 1)}>{g.label}</button>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-5">{g.missing.map((m) => <li key={m}>{m}</li>)}</ul>
+                </div>
+              ))}
+            </div>
+          )}
+          <div className="rounded-lg border bg-muted/40 p-3 text-sm">
+            <p className="flex items-center gap-1.5 font-medium"><Lock className="h-4 w-4" /> Submitting to carriers isn&apos;t available yet</p>
+            <p className="mt-1 text-muted-foreground">
+              The next update connects AgentStack to Twilio so this registration is submitted for you and its real status shows here. You&apos;ll see the registration fees (passed through at cost) and confirm them before anything is submitted. Your answers are saved and carry over.
+            </p>
           </div>
         </div>
+      )}
 
-        <div className="flex flex-wrap justify-end gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => save("draft")}
-            disabled={saving}
-          >
-            {saving && status === "draft" ? (
-              <>
-                <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
-                Saving…
-              </>
-            ) : (
-              "Save draft"
-            )}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => save("submitted")}
-            disabled={saving || !stepOneDone || !stepTwoDone}
-          >
-            Mark submitted
-          </Button>
-          <Button
-            type="button"
-            onClick={() => save()}
-            disabled={saving}
-          >
-            {saving ? (
-              <>
-                <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
-                Saving…
-              </>
-            ) : (
-              "Save A2P setup"
-            )}
-          </Button>
+      {current === "status" && (
+        <div className="space-y-2 text-sm">
+          <p><span className="font-medium">Status:</span> Not submitted.</p>
+          <p className="text-muted-foreground">Nothing has been sent to carriers yet, so there is no carrier status to show. Once submission is available, this step shows the live status from the carrier, including the reason and what to fix if it&apos;s rejected.</p>
         </div>
-      </div>
+      )}
+
+      {isAdmin ? (
+        <div className="mt-6 flex flex-wrap justify-between gap-3 border-t pt-4">
+          <Button type="button" variant="ghost" disabled={step === 1 || saving} onClick={() => setStep(step - 1)}>Back</Button>
+          <div className="flex gap-2">
+            <Button type="button" variant="outline" disabled={saving} onClick={() => save()}>Save draft</Button>
+            {step < A2P_STEPS.length ? (
+              <Button type="button" disabled={saving} onClick={() => save(step + 1)}>
+                {saving ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}Save and continue
+              </Button>
+            ) : null}
+          </div>
+        </div>
+      ) : (
+        <p className="mt-6 text-xs text-muted-foreground">Only a workspace admin can edit the registration.</p>
+      )}
     </section>
   );
 }

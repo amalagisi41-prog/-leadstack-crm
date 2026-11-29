@@ -555,7 +555,7 @@ function Connector() {
 const REQUIREMENT_WARNING: Record<string, string> = {
   email:
     "Email isn't configured on this deployment, so this step will be skipped when the workflow runs. Add RESEND_API_KEY + EMAIL_FROM to fix it.",
-  sms: "SMS can't run for this sub-account, so this step will be skipped. Give this sub-account a dedicated Twilio number in Settings → SMS, or have your agency enable the shared SMS sender. (See the sub/agency indicators below.)",
+  sms: "SMS can't run for this sub-account, so this step will be skipped. Give this workspace its own phone number in Settings → SMS; there is no shared number.",
   whatsapp:
     "WhatsApp isn't ready for this sub-account, so this step will be skipped. It needs all three: your agency to enable WhatsApp, a WhatsApp sender configured in Settings → SMS, and at least one Meta-approved template.",
 };

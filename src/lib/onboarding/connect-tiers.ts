@@ -1,3 +1,4 @@
+import { a2pSummary } from "@/lib/a2p/registration";
 import { SUB_ACCOUNT_ROUTES } from "@/lib/navigation/sub-account-routes";
 import { metaCanInbox } from "@/lib/comms/meta-capabilities";
 import { deferralFor } from "./deferral";
@@ -153,7 +154,9 @@ export function connectItemsFor(sub: SubAccountDoc | null): ConnectItem[] {
       costIfSkipped: deferralFor("sms").cost,
       // Straight from deferral.ts: weeks, and out of their hands. Keep your
       // mobile in the meantime — that is the honest Stage 1 answer.
-      timingNote: deferralFor("sms").returnWhen,
+      timingNote: sub?.a2pRegistration
+        ? `Carrier registration: ${a2pSummary(sub.a2pRegistration, !!sub.twilioConfig?.enabled && !!sub.twilioConfig?.fromNumber).label}. ${deferralFor("sms").returnWhen}`
+        : deferralFor("sms").returnWhen,
       href: SUB_ACCOUNT_ROUTES.messagingSettings,
       cta: "Start texting setup",
     },
