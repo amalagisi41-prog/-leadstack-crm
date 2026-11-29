@@ -20,3 +20,15 @@ describe("ZackMarkdown", () => {
     expect(out).toContain('href="/sa/a/contacts"');
   });
 });
+
+describe("ordered list numbering", () => {
+  it("keeps one list across blank lines so items number 1..4", () => {
+    const out = html("Steps:\n\n1. One\n\n2. Two\n\n3. Three\n\n4. Four");
+    expect(out.match(/<ol/g)?.length).toBe(1);
+    expect(out.match(/<li>/g)?.length).toBe(4);
+  });
+  it("continues numbering when a list resumes after text", () => {
+    const out = html("1. One\n2. Two\n\nNote.\n\n3. Three");
+    expect(out).toContain('start="3"');
+  });
+});

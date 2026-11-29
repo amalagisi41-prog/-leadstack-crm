@@ -42,7 +42,7 @@ export function isReviewRequestHowTo(question: string): boolean {
 export interface MethodProgressLike {
   completedCount: number;
   total: number;
-  steps: { name: string; status: string; tasks: { label: string; done: boolean; skipped?: boolean }[] }[];
+  steps: { name: string; status: string; tasks: { label: string; done: boolean; skipped?: boolean; optional?: boolean }[] }[];
   nextStep: { name: string; nextTask?: { label: string } | null } | null;
 }
 
@@ -52,15 +52,16 @@ export function setupProgressContext(p: MethodProgressLike | null): string {
   const done = p.steps.filter((s) => s.status === "complete").map((s) => s.name);
   const lines = [
     `Setup progress (same figures as Connect & Set Up → Setup): ${p.completedCount} of ${p.total} steps complete${done.length ? ` (${done.join(", ")})` : ""}.`,
-    ...p.steps.map(
-      (s) =>
-        `- ${s.name}: ${s.status.replace("_", " ")}. Open tasks: ${s.tasks.filter((t) => !t.done && !t.skipped).map((t) => t.label).join("; ") || "none"}.`,
-    ),
+    ...p.steps.map((s) => {
+      const open = s.tasks.filter((t) => !t.done && !t.skipped);
+      const list = open.map((t) => `${t.label}${t.optional ? " (optional)" : ""}`).join("; ");
+      return `- ${s.name}: ${s.status.replace("_", " ")}. ${open.length} open task${open.length === 1 ? "" : "s"}${open.length ? `: ${list}` : ""}.`;
+    }),
     p.nextStep
       ? `Next: ${p.nextStep.name}${p.nextStep.nextTask ? ` → ${p.nextStep.nextTask.label}` : ""}.`
       : "All steps complete.",
   ];
-  return `\n\n--- SETUP PROGRESS (read just now; quote it, never contradict it) ---\n${lines.join("\n")}\n--- END SETUP PROGRESS ---`;
+  return `\n\n--- SETUP PROGRESS (read just now; quote it and its counts exactly, never contradict it) ---\n${lines.join("\n")}\n--- END SETUP PROGRESS ---`;
 }
 
 export function asksAboutSetup(question: string): boolean {

@@ -113,3 +113,20 @@ describe("setup progress for Zack", () => {
     expect(t).toContain("Next: Connect → Connect your email or phone");
   });
 });
+
+describe("sales coaching is not refused", () => {
+  it("Q7 hits no advice boundary and the guide tells Zack to coach it", () => {
+    expect(checkAdviceBoundaries(AUDIT[6])).toBeNull();
+    expect(ZACK_PRODUCT_KB).toMatch(/Coaching on HOW to have a pricing conversation is not a valuation/);
+  });
+  it("states open task counts explicitly, marking optional tasks", () => {
+    const t = setupProgressContext({
+      completedCount: 0, total: 6,
+      steps: [{ name: "Connect", status: "in_progress", tasks: [
+        { label: "A", done: false }, { label: "B", done: false }, { label: "C", done: false }, { label: "D", done: false, optional: true },
+      ] }],
+      nextStep: { name: "Connect", nextTask: { label: "A" } },
+    });
+    expect(t).toContain("4 open tasks: A; B; C; D (optional)");
+  });
+});

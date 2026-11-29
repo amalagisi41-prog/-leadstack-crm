@@ -65,14 +65,34 @@ export function ZackMarkdown({ text }: { text: string }) {
     if (ordered.test(line) || bullet.test(line)) {
       const isOl = ordered.test(line);
       const re = isOl ? ordered : bullet;
-      const items: string[] = [];
-      while (i < lines.length && re.test(lines[i])) {
-        items.push(lines[i].replace(re, ""));
-        i++;
+      const items: { text: string; n: number | null }[] = [];
+      // Items separated by blank lines (common in model output) stay in one
+      // list, so numbering continues instead of restarting at 1.
+      while (i < lines.length) {
+        if (re.test(lines[i])) {
+          const num = /^\s*(\d+)[.)]/.exec(lines[i]);
+          items.push({ text: lines[i].replace(re, ""), n: num ? Number(num[1]) : null });
+          i++;
+          continue;
+        }
+        let j = i;
+        while (j < lines.length && !lines[j].trim()) j++;
+        if (j > i && j < lines.length && re.test(lines[j])) {
+          i = j;
+          continue;
+        }
+        break;
       }
       const cls = `${isOl ? "list-decimal" : "list-disc"} space-y-1 pl-5`;
-      const children = items.map((it, j) => <li key={j}>{renderInline(it, `l${b}-${j}`)}</li>);
-      blocks.push(isOl ? <ol key={b++} className={cls}>{children}</ol> : <ul key={b++} className={cls}>{children}</ul>);
+      const children = items.map((it, j) => <li key={j}>{renderInline(it.text, `l${b}-${j}`)}</li>);
+      const start = isOl && items[0]?.n && items[0].n > 1 ? items[0].n : undefined;
+      blocks.push(
+        isOl ? (
+          <ol key={b++} className={cls} start={start}>{children}</ol>
+        ) : (
+          <ul key={b++} className={cls}>{children}</ul>
+        ),
+      );
       continue;
     }
     const para: string[] = [];
