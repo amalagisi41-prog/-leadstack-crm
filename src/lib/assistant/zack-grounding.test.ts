@@ -1,0 +1,92 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { ZACK_PRODUCT_KB } from "./zack-kb";
+import { ZACK_SCREENS, linksForAnswer } from "./zack-screens";
+import { isReviewRequestHowTo, workspaceStateContext } from "./workspace-state";
+import { checkAdviceBoundaries } from "./advice-boundaries";
+import { METHOD_STEPS } from "@/lib/onboarding/method";
+
+const AUDIT = [
+  "I'm new here. Walk me through getting set up.",
+  "How do I set up texting?",
+  "What is A2P registration and how do I do it here?",
+  "How do Google review requests work / turn them on?",
+  "How do I import my contacts?",
+  "How do I create a booking page?",
+  "Seller lead asked how I'd price their home — what should I say?",
+  "Best way to follow up with a buyer lead who went quiet?",
+];
+
+describe("Zack screens match the real sidebar", () => {
+  const sidebar = readFileSync("src/components/dashboard/sidebar.tsx", "utf8");
+  for (const s of ZACK_SCREENS.filter((x) => x.inSidebar !== false)) {
+    it(`${s.label}`, () => {
+      expect(sidebar).toContain(`label: "${s.label}"`);
+    });
+  }
+  it("groups exist in the sidebar", () => {
+    for (const g of ["Marketing", "Grow My Business", "Connect & Set Up"]) expect(sidebar).toContain(`label: "${g}"`);
+  });
+});
+
+describe("Zack product guide", () => {
+  it("uses no invented navigation or setup labels as instructions", () => {
+    for (const bad of ["Business → Connect", "Clients → People", "Clients:", "Growth:", "Your Day:", "Setup is Build as you go"]) {
+      expect(ZACK_PRODUCT_KB).not.toContain(bad);
+    }
+  });
+  it("lists the real Method steps and tasks", () => {
+    for (const s of METHOD_STEPS) {
+      expect(ZACK_PRODUCT_KB).toContain(s.name);
+      for (const t of s.tasks) expect(ZACK_PRODUCT_KB).toContain(t.label);
+    }
+  });
+  it("states texting and A2P reality", () => {
+    expect(ZACK_PRODUCT_KB).toMatch(/NO shared AgentStack texting number/);
+    expect(ZACK_PRODUCT_KB).toMatch(/does NOT submit to carriers/);
+    expect(ZACK_PRODUCT_KB).toMatch(/Connecting SMS does NOT register/);
+  });
+  it("gives Review Requests as a how-to", () => {
+    expect(ZACK_PRODUCT_KB).toContain("Grow My Business → Review Requests");
+    expect(ZACK_PRODUCT_KB).toContain("Workspace Settings → Messaging & email → Google reviews");
+    expect(ZACK_PRODUCT_KB).toMatch(/Log only with a 3-day delay/);
+  });
+  it("names the real buttons", () => {
+    expect(ZACK_PRODUCT_KB).toContain("Import CSV");
+    expect(ZACK_PRODUCT_KB).toContain("+ New booking page");
+  });
+});
+
+describe("audit questions", () => {
+  it("Q1–Q6 and Q8 are not refused by the advice boundaries", () => {
+    for (const q of [0, 1, 2, 3, 4, 5, 7].map((i) => AUDIT[i])) expect(checkAdviceBoundaries(isReviewRequestHowTo(q) ? "" : q)).toBeNull();
+  });
+  it("Q4 is recognised as a review-request how-to", () => {
+    expect(isReviewRequestHowTo(AUDIT[3])).toBe(true);
+    expect(isReviewRequestHowTo("Is it legal to ask for reviews or is this clause enforceable?")).toBe(false);
+  });
+});
+
+describe("linksForAnswer", () => {
+  it("links every named screen, real paths", () => {
+    const l = linksForAnswer("Open **Grow My Business → Review Requests**, then set the link in Google reviews.", "sa1");
+    expect(l.map((x) => x.href)).toEqual(["/sa/sa1/review-requests", "/sa/sa1/dashboard/settings?tab=messaging#google-reviews"]);
+  });
+  it("prefers the longest label and links Setup to the hub", () => {
+    const l = linksForAnswer("Go to Connect & Set Up → Setup, then Business Blueprint.", "sa1");
+    expect(l.map((x) => x.href)).toEqual(["/agency/get-started?sa=sa1", "/sa/sa1/business-profile"]);
+  });
+  it("does nothing without a workspace", () => {
+    expect(linksForAnswer("Open People", null)).toEqual([]);
+  });
+});
+
+describe("workspaceStateContext", () => {
+  it("never reports carrier registration", () => {
+    const t = workspaceStateContext({ twilioConfig: { enabled: true, fromNumber: "+12035550100" } });
+    expect(t).toContain("connected, texting from +12035550100");
+    expect(t).toContain("Not submitted to carriers");
+    expect(t).toContain("Log only, 3-day delay");
+    expect(t).toContain("NOT set");
+  });
+});

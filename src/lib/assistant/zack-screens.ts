@@ -127,7 +127,9 @@ export function linksForAnswer(answer: string, subAccountId: string | null, max 
   const candidates = ZACK_SCREENS.flatMap((s) =>
     [s.label, ...(s.aliases ?? [])].map((name) => ({ name, screen: s })),
   ).sort((a, b) => b.name.length - a.name.length);
-  let remaining = answer;
+  // Sidebar group names are not screens; blank them so "Connect & Set Up"
+  // doesn't link the Connect screen.
+  let remaining = answer.replace(/Connect\s*&\s*Set Up|Grow My Business/gi, (m) => " ".repeat(m.length));
   const hits: { index: number; screen: ZackScreen }[] = [];
   for (const { name, screen } of candidates) {
     const generic = name.split(" ").length === 1;
