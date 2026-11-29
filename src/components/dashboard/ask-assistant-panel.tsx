@@ -304,6 +304,39 @@ export function AskAssistantPanel() {
             detail: { bookingId: action.bookingId },
           })
         );
+      } else if (action.type === "remember" || action.type === "forget") {
+        const response =
+          action.type === "remember"
+            ? await fetch(`/api/sub-accounts/${subAccountId}/zack-memory`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  confirmed: true,
+                  via: "chat",
+                  category: action.category,
+                  fact: action.fact,
+                  replacesId: action.replacesId,
+                }),
+              })
+            : await fetch(`/api/sub-accounts/${subAccountId}/zack-memory/${action.entryId}`, {
+                method: "DELETE",
+              });
+        const data = (await response.json().catch(() => ({}))) as { error?: string };
+        if (!response.ok) throw new Error(data.error ?? "The memory could not be updated.");
+        setActionState((state) => ({ ...state, [messageIndex]: "done" }));
+        setMessages((items) => [
+          ...items,
+          {
+            role: "assistant",
+            content:
+              action.type === "remember"
+                ? action.replacesFact
+                  ? `Updated. I replaced "${action.replacesFact}" with "${action.fact}". The old version is kept in the entry's history.`
+                  : `Saved to my memory: "${action.fact}".`
+                : `Forgotten. I removed "${action.fact}" from my memory.`,
+          },
+        ]);
+        return;
       } else {
         let endpoint = "";
         let method = "POST";
@@ -315,7 +348,7 @@ export function AskAssistantPanel() {
           endpoint = `/api/sub-accounts/${subAccountId}/ai-agent/channels/${action.channel}`;
           method = "PATCH";
           body = { enabled: action.enabled };
-        } else {
+        } else if (action.type === "set_feature_gate") {
           endpoint = `/api/agency/sub-accounts/${subAccountId}/feature-gates`;
           method = "PATCH";
           body = { [action.feature]: action.enabled };

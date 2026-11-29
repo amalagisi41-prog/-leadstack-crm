@@ -37,6 +37,14 @@ import { readOnboardingSignals } from "@/lib/onboarding/read-signals";
 import { summarizeOnboardingCompletion } from "@/lib/onboarding/completion";
 import { computeMethodProgress, methodInputsFor } from "@/lib/onboarding/method";
 import type { SubAccountDoc } from "@/types/tenancy";
+import { listMemory } from "@/lib/assistant/memory-store";
+import {
+  asksForRecall,
+  checkMemoryFact,
+  memoryContext,
+  recallAnswer,
+  type MemoryEntry,
+} from "@/lib/assistant/memory";
 
 /**
  * POST /api/assistant
@@ -221,6 +229,7 @@ export async function POST(request: Request) {
   // Optional tenancy context — verify membership before reading the profile.
   let context = "";
   let currentTransfer: Partial<WebsiteTransferDoc> | null = null;
+  let memory: MemoryEntry[] = [];
   const subAccountId =
     typeof body.subAccountId === "string" && body.subAccountId.trim()
       ? body.subAccountId.trim()
@@ -249,6 +258,13 @@ export async function POST(request: Request) {
     }
     context += foundationContext(workspaceSnap.data()?.onboardingFoundation);
     context += workspaceStateContext(workspaceSnap.data());
+    // Memory is scoped to the workspace whose membership was just verified.
+    try {
+      memory = await listMemory(subAccountId);
+    } catch (err) {
+      console.warn("[assistant] memory unavailable", err);
+    }
+    context += memoryContext(memory);
     if (workspaceSnap.exists && asksAboutSetup(question)) {
       try {
         const sub = workspaceSnap.data() as SubAccountDoc;
@@ -272,6 +288,18 @@ export async function POST(request: Request) {
     }
   }
   context += screenContext(body.screenContext);
+
+  // Recall comes from the store verbatim, never a paraphrase that could invent.
+  if (subAccountId && asksForRecall(question)) {
+    return NextResponse.json({ answer: recallAnswer(memory), action: null, links: [] });
+  }
+  // A request to remember something secret is refused before the model runs.
+  if (/\b(remember|save|store|note)\b/i.test(question)) {
+    const check = checkMemoryFact(question.replace(/^.*?\b(remember|save|store|note)\b( that)?/i, ""));
+    if (!check.ok && check.reason === "secret") {
+      return NextResponse.json({ answer: check.message, action: null, links: [] });
+    }
+  }
 
   const asksAboutCutover =
     currentPath.includes("/domain?stage=cutover") &&
@@ -329,6 +357,12 @@ You may PROPOSE one controlled action only when the operator clearly asks you to
 - set_ai_channel: channel is sms, email, web-chat, voice, or whatsapp; enabled boolean
 - set_feature_gate: feature is broadcastsEnabled, outboundVoiceEnabled, whatsappEnabled, metaInboxEnabled, websiteEnabled, websiteStudioEnabled, socialPlannerEnabled, communityEnabled, idxEnabled, apiAccessEnabled, or emailDomainEnabled; enabled boolean. Agency-owner permission is required and the server will enforce it.
 
+MEMORY: The ZACK MEMORY block holds facts this agent confirmed earlier. Use them to personalise answers (their market, price band, focus, follow-up tone and cadence). Never claim to remember anything not in that block.
+- When the agent states a lasting fact or preference about their business (farm towns, price band, buyer/seller/investor focus, follow-up tone or cadence, brokerage or team context, a standing decision like "text first, never email"), answer their question AND propose saving it with a "remember" action: {"type":"remember","category":"business_profile|market|preferences|people|decisions","fact":"short fact in their words","label":"Remember this","description":"Save to Zack's memory: <fact>"}. Ask in the answer, e.g. "Want me to remember that your farm is Stamford and Darien?". Nothing is saved until they click.
+- If the new fact contradicts a stored entry, say so and ask which stands; propose "remember" with "replacesId" (the [id]) and "replacesFact" (the old fact), description "Replace '<old>' with '<new>'".
+- When the agent asks you to forget something, find the matching entry and propose {"type":"forget","entryId":"<id>","fact":"<the stored fact>","label":"Forget this","description":"Delete from Zack's memory: <fact>"}. If nothing matches, say so.
+- Never propose remembering passwords, keys, tax IDs/EINs, payment details, or any connection, registration (A2P) or setup status — those are refused, and status is always read live.
+
 Never propose actions for billing, purchases, deletion, publishing, sending communications, credentials, member access, or source-page imports. Explain those steps instead. If the operator asks you to fill the current form and screen access is Off, tell them to turn on “Allow Zack to use this screen”; do not ask for a screenshot. You may still explain the Blueprint fill action and the visible “Fill from Business Blueprint” fallback.
 
 HOSTING AND DNS SAFETY: AgentStack does not provide, sell, register, transfer, or replace website hosting. Never offer AgentStack hosting, a hosting migration, domain registration, replacement nameservers, DNS target records, or a checkout path for hosting. The only correct operator action is to keep the live site and DNS with the external provider and use the domain check to verify it.
@@ -359,6 +393,12 @@ Today's date: ${new Date().toISOString().slice(0, 10)}.`;
       completion: result,
     });
     const parsed = parseAssistantResponse(result.text);
+    // A forget proposal must name an entry that actually exists here.
+    if (parsed && parsed.action && typeof parsed.action === "object") {
+      const a = parsed.action as Record<string, unknown>;
+      if (a.type === "forget" && !memory.some((m) => m.id === a.entryId)) parsed.action = null;
+      if (a.type === "remember" && a.replacesId && !memory.some((m) => m.id === a.replacesId)) a.replacesId = null;
+    }
     if (!parsed) {
       const answer = cleanAssistantAnswer(result.text);
       return NextResponse.json({ answer, action: null, links: linksForAnswer(answer, subAccountId) });

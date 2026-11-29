@@ -197,6 +197,16 @@ service cloud.firestore {
         allow read, write: if false;
       }
 
+      // ---------- Zack's memory: server-only ----------
+      // Facts the agent confirmed for Zack to remember. Reached only through
+      // the Admin SDK in lib/assistant/memory-store.ts, which scopes every
+      // read and write to the one workspace whose membership the route has
+      // verified. No client reads it directly, so no workspace — even one in
+      // the same agency — can reach another's memory.
+      match /zackMemory/{entryId} {
+        allow read, write: if false;
+      }
+
       match /subAccountMembers/{uid} {
         // Read access:
         //   - A member may read THEIR OWN row. Collaborators need this to

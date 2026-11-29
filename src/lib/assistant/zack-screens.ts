@@ -80,6 +80,12 @@ export const ZACK_SCREENS: readonly ZackScreen[] = [
     inSidebar: false,
   },
   {
+    label: "Zack's memory",
+    group: "Connect & Set Up",
+    path: "/dashboard/settings?tab=admin#zack-memory",
+    inSidebar: false,
+  },
+  {
     label: "Texting registration",
     group: "Connect & Set Up",
     path: "/dashboard/settings?tab=messaging#a2p",

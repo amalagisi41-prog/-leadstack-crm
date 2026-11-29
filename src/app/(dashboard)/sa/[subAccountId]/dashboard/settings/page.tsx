@@ -25,6 +25,7 @@ import { SubAccountA2pSection } from "@/components/settings/sub-account-a2p-sect
 import { SubAccountMetaSection } from "@/components/settings/sub-account-meta-section";
 import { SubAccountEmailDomainSection } from "@/components/settings/sub-account-email-domain-section";
 import { EmailSetupWizardDialog } from "@/components/settings/email-setup-wizard-dialog";
+import { ZackMemorySection } from "@/components/settings/zack-memory-section";
 import { SubAccountGoogleReviewSection } from "@/components/settings/sub-account-google-review-section";
 import { SubAccountDailyBriefingSection } from "@/components/settings/sub-account-daily-briefing-section";
 import { SubAccountIdxSection } from "@/components/settings/sub-account-idx-section";
@@ -338,6 +339,9 @@ export default function SettingsPage() {
           {/* Branding — the client's logo, used on quote/invoice emails, public
               link pages, and PDFs. Independent of agency-level branding. */}
           <SubAccountBrandingSection />
+
+          {/* What Zack remembers about this workspace — view, edit, delete. */}
+          <ZackMemorySection />
 
           {/* Subscription — admin only, and only on the AgentStack-branded
               deployment. Buyer clones (LANDING_VARIANT === "custom") collect
