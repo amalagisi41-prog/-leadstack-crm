@@ -491,3 +491,24 @@ export async function hydrateTwilioConfig<T extends { authToken?: string } | nul
   const secrets = await loadTwilioSecrets(subAccountId);
   return { ...cfg, authToken: secrets?.authToken ?? "" };
 }
+
+// ---------------------------------------------------------------------------
+// A2P registration — the business EIN (tax ID)
+// ---------------------------------------------------------------------------
+
+export const A2P_SECRET = "a2p";
+
+/** Stored server-only; the parent doc keeps just `einSet` + `einLast4`. */
+export async function writeA2pEin(subAccountId: string, ein: string): Promise<void> {
+  await getAdminDb()
+    .doc(`subAccounts/${subAccountId}/secrets/${A2P_SECRET}`)
+    .set({ ein, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+}
+
+export async function loadA2pEin(subAccountId: string): Promise<string | null> {
+  const snap = await getAdminDb()
+    .doc(`subAccounts/${subAccountId}/secrets/${A2P_SECRET}`)
+    .get();
+  const ein = snap.data()?.ein;
+  return typeof ein === "string" && ein ? ein : null;
+}

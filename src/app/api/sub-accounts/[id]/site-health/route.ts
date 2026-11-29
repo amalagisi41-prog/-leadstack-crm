@@ -1,4 +1,5 @@
 import "server-only";
+import { a2pSummary, type StoredA2pLike } from "@/lib/a2p/registration";
 
 import { NextResponse } from "next/server";
 import { requireSubAccountMember } from "@/lib/auth/require-tenancy";
@@ -168,6 +169,14 @@ export async function GET(
       agentStackWidgetInstalled: verification?.agentStackWidgetInstalled === true,
     }),
     businessEmailVerified,
+    a2p: (() => {
+      const tw = (sub as { twilioConfig?: { enabled?: boolean; fromNumber?: string } }).twilioConfig;
+      const { complete, label } = a2pSummary(
+        (sub as { a2pRegistration?: StoredA2pLike }).a2pRegistration,
+        !!tw?.enabled && !!tw?.fromNumber,
+      );
+      return { complete, label };
+    })(),
   });
 
   const emailTask = result.tasks.find((task) => task.id === "email");

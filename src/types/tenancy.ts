@@ -652,6 +652,33 @@ export interface A2pRegistration {
   submittedAt: Timestamp | FieldValue | null;
   approvedAt: Timestamp | FieldValue | null;
   rejectedAt: Timestamp | FieldValue | null;
+  // ── Wizard fields (phase 1–2). All optional so older registrations read. ──
+  /** Last step the operator was on, for save-and-resume (1–5). */
+  wizardStep?: number;
+  entityType?: string;
+  /** Public markers only — the EIN itself lives in secrets/a2p. */
+  einSet?: boolean;
+  einLast4?: string | null;
+  street?: string;
+  city?: string;
+  state?: string;
+  zip?: string;
+  repFirstName?: string;
+  repLastName?: string;
+  repEmail?: string;
+  repPhone?: string;
+  /** Uploaded EIN letter (CP-575 / 147C), stored in private Storage. */
+  einDocument?: { name: string; path: string; contentType: string; size: number } | null;
+  useCase?: string;
+  optInMethod?: string;
+  optInDescription?: string;
+  optInEvidenceUrl?: string;
+  privacyUrl?: string;
+  termsUrl?: string;
+  privacyUrlOk?: boolean | null;
+  termsUrlOk?: boolean | null;
+  privacyMentionsMobile?: boolean | null;
+  urlsCheckedAt?: Timestamp | FieldValue | null;
 }
 
 export type OnboardingLifecycleCadenceId =
