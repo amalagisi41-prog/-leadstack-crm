@@ -1,5 +1,6 @@
 "use client";
 
+import { AskZackCallout } from "@/components/assistant/ask-zack-callout";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -795,6 +796,10 @@ export default function DashboardPage() {
           </Button>
         </div>
       ) : null}
+      <AskZackCallout
+        text="Zack, your AgentStack assistant, answers how-to questions and links you straight to the right screen. Zack is also under Ask Zack in the sidebar."
+        prompt="What should I focus on today?"
+      />
       <SampleDataNotice
         subAccountId={subAccountId}
         count={sampleTotal.contacts + sampleTotal.deals}
