@@ -137,7 +137,7 @@ export function SubAccountSmsSection() {
   async function handleDisable() {
     if (
       !confirm(
-        "Disable dedicated SMS for this sub-account? Outbound sends will revert to the shared sender. Inbound replies stop being captured. Your Twilio creds stay saved so you can re-enable in one click.",
+        "Turn off this workspace's phone number? It will stop sending and receiving texts, because there is no shared number to fall back to. Your Twilio details stay saved so you can turn it back on in one click.",
       )
     ) {
       return;
@@ -155,7 +155,7 @@ export function SubAccountSmsSection() {
         throw new Error(data.error ?? "Failed to disable.");
       }
       setEnabled(false);
-      toast.success("Dedicated SMS disabled. Reverted to shared sender.");
+      toast.success("Phone number turned off. This workspace can't send texts until it's turned back on.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to disable.");
     } finally {
@@ -249,10 +249,10 @@ export function SubAccountSmsSection() {
         <div className="min-w-0 flex-1">
           <h2 className="text-base font-semibold">SMS</h2>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Use a dedicated Twilio number for this sub-account so customer
-            replies land in a chat thread on each contact profile. Off by
-            default — leave off to keep using the shared deployment-wide
-            sender.
+            Text messages send from this workspace&apos;s own phone number,
+            and replies land in a chat thread on each contact profile. There
+            is no shared number: until this workspace has its own, it can&apos;t
+            send texts.
           </p>
         </div>
       </header>
