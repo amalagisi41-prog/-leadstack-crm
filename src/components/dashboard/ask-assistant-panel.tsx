@@ -9,8 +9,11 @@ import {
 } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
+  ArrowUpRight,
   Bot,
   Check,
+  ChevronDown,
+  ChevronUp,
   Eye,
   EyeOff,
   ImageIcon,
@@ -26,6 +29,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 import type { ZackAction } from "@/lib/assistant/actions";
 import { cleanAssistantAnswer } from "@/lib/assistant/response";
+import type { ZackLink } from "@/lib/assistant/zack-screens";
+import { ZackMarkdown } from "@/components/assistant/zack-markdown";
 
 /**
  * "Ask Zack" — the operator's AI assistant, available on every
@@ -86,6 +91,7 @@ interface Msg {
   role: "user" | "assistant";
   content: string;
   action?: ZackAction | null;
+  links?: ZackLink[];
 }
 
 interface MediaAttachment {
@@ -99,6 +105,9 @@ export function AskAssistantPanel() {
   const router = useRouter();
   const { user } = useAuth();
   const [open, setOpen] = useState(false);
+  // Collapsed keeps the conversation but shrinks Zack to a bar, so the
+  // operator can follow steps on the screen Zack is describing.
+  const [collapsed, setCollapsed] = useState(false);
   const [messages, setMessages] = useState<Msg[]>([]);
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
@@ -131,6 +140,7 @@ export function AskAssistantPanel() {
     function onOpen(e: Event) {
       const prompt = (e as CustomEvent<OpenAskAssistantOptions>).detail?.prompt;
       setOpen(true);
+      setCollapsed(false);
       if (prompt && prompt.trim()) {
         askRef.current(prompt);
       } else {
@@ -193,6 +203,7 @@ export function AskAssistantPanel() {
           answer?: string;
           error?: string;
           action?: ZackAction | null;
+          links?: ZackLink[];
         };
         setMessages((m) => [
           ...m,
@@ -203,6 +214,7 @@ export function AskAssistantPanel() {
                 ? cleanAssistantAnswer(data.answer)
                 : (data.error ?? "Something went wrong — try again."),
             action: res.ok ? data.action : null,
+            links: res.ok ? data.links ?? [] : [],
           },
         ]);
       } catch {
@@ -343,13 +355,18 @@ export function AskAssistantPanel() {
 
   return (
     <>
-      <button
-        aria-label="Close assistant"
-        onClick={() => setOpen(false)}
-        className="fixed inset-0 z-40 bg-black/20 md:bg-transparent"
-      />
+      {collapsed ? null : (
+        <button
+          aria-label="Close assistant"
+          onClick={() => setOpen(false)}
+          className="fixed inset-0 z-40 bg-black/20 md:hidden"
+        />
+      )}
       <aside
-        className="bg-card fixed inset-y-0 right-0 z-50 flex w-full max-w-[400px] flex-col border-l shadow-2xl"
+        className={cn(
+          "bg-card fixed right-0 z-50 flex w-full max-w-[400px] flex-col border-l shadow-2xl",
+          collapsed ? "bottom-0 h-auto rounded-tl-xl border-t" : "inset-y-0"
+        )}
         role="dialog"
         aria-label={`Ask ${ASSISTANT_NAME}`}
       >
@@ -366,6 +383,16 @@ export function AskAssistantPanel() {
               </p>
             </div>
           </div>
+          <div className="flex items-center gap-1">
+          <button
+            onClick={() => setCollapsed((c) => !c)}
+            aria-label={collapsed ? "Expand Zack" : "Minimize Zack"}
+            aria-expanded={!collapsed}
+            title={collapsed ? "Expand" : "Minimize — keep Zack open beside the screen"}
+            className="text-primary-foreground/70 hover:text-primary-foreground rounded-md p-1.5 transition-colors hover:bg-white/10"
+          >
+            {collapsed ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+          </button>
           <button
             onClick={() => setOpen(false)}
             aria-label="Close"
@@ -373,8 +400,10 @@ export function AskAssistantPanel() {
           >
             <X className="h-4 w-4" />
           </button>
+          </div>
         </div>
 
+        {collapsed ? null : (<>
         <div className="bg-muted/30 shrink-0 border-b px-3 py-2">
           <button
             type="button"
@@ -400,8 +429,9 @@ export function AskAssistantPanel() {
             <span>{screenContextAllowed ? "On" : "Off"}</span>
           </button>
           <p className="text-muted-foreground mt-1 px-1 text-[11px] leading-4">
-            Shares visible page text and saved transfer details with Zack for
-            this chat. Turn it off anytime.
+            Off by default. When on, Zack reads the text visible on this page
+            (not other tabs, files or passwords) so it can answer about what
+            you&apos;re looking at. Applies to this chat only.
           </p>
         </div>
 
@@ -418,7 +448,27 @@ export function AskAssistantPanel() {
           {messages.map((m, i) =>
             m.role === "assistant" ? (
               <div key={i} className="space-y-2">
-                <AssistantBubble>{m.content}</AssistantBubble>
+                <AssistantBubble>
+                  <ZackMarkdown text={m.content} />
+                </AssistantBubble>
+                {m.links?.length ? (
+                  <div className="ml-9 flex flex-wrap gap-2">
+                    {m.links.map((l) => (
+                      <button
+                        key={l.href}
+                        type="button"
+                        onClick={() => {
+                          router.push(l.href);
+                          setCollapsed(true);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#173B7A]/30 bg-[#173B7A]/5 px-3 py-1.5 text-xs font-medium text-[#173B7A] hover:bg-[#173B7A]/10 dark:text-blue-200"
+                      >
+                        {l.label}
+                        <ArrowUpRight className="h-3 w-3" />
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
                 {m.action ? (
                   <PermissionCard
                     action={m.action}
@@ -565,6 +615,7 @@ export function AskAssistantPanel() {
             </button>
           </form>
         </div>
+        </>)}
       </aside>
     </>
   );
@@ -630,7 +681,7 @@ function AssistantBubble({ children }: { children: React.ReactNode }) {
       <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-rose-600">
         <Sparkles className="h-3.5 w-3.5 text-white" />
       </span>
-      <div className="bg-background max-w-[85%] rounded-2xl rounded-tl-sm border px-3.5 py-2.5 text-sm leading-relaxed whitespace-pre-wrap">
+      <div className="bg-background max-w-[85%] rounded-2xl rounded-tl-sm border px-3.5 py-2.5 text-sm leading-relaxed">
         {children}
       </div>
     </div>

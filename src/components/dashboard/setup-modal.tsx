@@ -1,5 +1,7 @@
 "use client";
 
+import { METHOD_STEPS } from "@/lib/onboarding/method";
+
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -70,12 +72,38 @@ function RewatchVideo({ src }: { src: string }) {
   return (
     <video
       src={src}
+      poster="/onboarding-videos/welcome-poster.jpg"
       controls
       playsInline
       preload="metadata"
+      title="Welcome to AgentStack — Zack's 2-minute tour"
+      aria-label="Welcome to AgentStack — Zack's 2-minute tour (2:04)"
       onError={() => setFailed(true)}
-      className="mt-3 w-full rounded-xl border bg-black"
+      className="mt-3 aspect-video w-full rounded-xl border bg-muted"
     />
+  );
+}
+
+/** The tour in words: the six Method steps and what each one sets up. */
+function WrittenTour() {
+  return (
+    <div className="mt-4 rounded-xl border bg-background p-4 text-sm">
+      <p className="font-medium">Prefer reading? The tour in brief</p>
+      <p className="text-muted-foreground mt-1">
+        AgentStack puts your email, texts, contacts and follow-up in one place. Setup follows six steps; this page walks you through the first ones.
+      </p>
+      <ol className="mt-3 list-decimal space-y-1.5 pl-5">
+        {METHOD_STEPS.map((s) => (
+          <li key={s.id}>
+            <span className="font-medium">{s.name}</span>
+            <span className="text-muted-foreground"> — {s.tasks.map((t) => t.label).join("; ")}.</span>
+          </li>
+        ))}
+      </ol>
+      <p className="text-muted-foreground mt-3">
+        Stuck at any point? Click <span className="text-foreground font-medium">Ask Zack</span> in the sidebar and ask in your own words.
+      </p>
+    </div>
   );
 }
 
@@ -442,9 +470,10 @@ export function SetupModal({
 
       <details className="bg-card rounded-2xl border p-5">
         <summary className="cursor-pointer text-sm font-medium">
-          Rewatch Zack&apos;s 2-minute welcome tour
+          Welcome tour with Zack · 2:04 video, or read it
         </summary>
         <RewatchVideo src={WELCOME_VIDEO} />
+        <WrittenTour />
       </details>
 
       {/* 1. Identity */}

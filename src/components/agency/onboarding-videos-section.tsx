@@ -96,10 +96,11 @@ export function OnboardingVideosSection() {
         <div>
           <h2 className="text-sm font-semibold">Onboarding videos</h2>
           <p className="text-xs text-muted-foreground">
-            Every setup step already has a short Zack walkthrough video, shown
-            behind the &ldquo;Watch&rdquo; button on each sub-account&apos;s
-            dashboard checklist. To use your own instead, paste a link (Loom,
-            YouTube, Vimeo, any URL). Leave a field blank to keep the Zack video.
+            A short Zack video exists for each of these setup topics; you can
+            preview each one below. Workspaces don&apos;t yet show a
+            &ldquo;Watch&rdquo; button per step, so these links are saved for
+            when they do. Paste your own link (Loom, YouTube, Vimeo, any URL) to
+            replace a video, or leave it blank to keep Zack&apos;s.
           </p>
         </div>
       </div>

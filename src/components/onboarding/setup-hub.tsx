@@ -7,6 +7,7 @@ import { useMethodProgress } from "@/hooks/use-method-progress";
 import { AGENTSTACK_METHOD_NAME } from "@/config/landing";
 import type { MethodStepStatus, MethodTaskState } from "@/lib/onboarding/method";
 import { cn } from "@/lib/utils";
+import { AskZackCallout } from "@/components/assistant/ask-zack-callout";
 
 const STATUS_LABEL: Record<MethodStepStatus, string> = {
   complete: "Complete",
@@ -59,6 +60,10 @@ export function SetupHub({
 
   return (
     <div className="space-y-6" data-testid="setup-hub">
+      <AskZackCallout
+        text="Zack is the AgentStack assistant. Zack explains any step below in plain words and links you to the screen where it's done."
+        prompt="What should I do next to finish setting up my workspace?"
+      />
       <section className="bg-card rounded-2xl border p-5">
         <p className="text-muted-foreground text-[11px] font-semibold tracking-[0.24em] uppercase">
           {AGENTSTACK_METHOD_NAME}

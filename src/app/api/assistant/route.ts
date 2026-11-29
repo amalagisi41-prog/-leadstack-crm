@@ -26,6 +26,8 @@ import {
   getCutoverGuidance,
 } from "@/lib/assistant/cutover-guidance";
 import { recordAiUsage } from "@/lib/comms/ai/usage";
+import { linksForAnswer } from "@/lib/assistant/zack-screens";
+import { isReviewRequestHowTo, workspaceStateContext } from "@/lib/assistant/workspace-state";
 
 /**
  * POST /api/assistant
@@ -101,7 +103,7 @@ function foundationContext(value: unknown): string {
       typeof item[1] === "string" && Boolean(item[1])
   );
   return lines.length
-    ? `\n\n--- DIGITAL FOUNDATION ---\n${lines.map(([label, value]) => `${label}: ${value}`).join("\n")}\n--- END DIGITAL FOUNDATION ---`
+    ? `\n\n--- SETUP CHOICES ---\n${lines.map(([label, value]) => `${label}: ${value}`).join("\n")}\n--- END SETUP CHOICES ---`
     : "";
 }
 
@@ -112,18 +114,23 @@ function screenContext(value: unknown): string {
 
 function productGuideFor(question: string, currentPath: string): string {
   const sections = ZACK_PRODUCT_KB.split(/\n(?=## )/);
-  const selected = sections.slice(0, 3);
+  const selected = [
+    ...sections.slice(0, 3),
+    ...sections.filter((section) => /^## (Answer rules|Questions Zack)/.test(section.trim())),
+  ];
   const signal = `${question} ${currentPath}`.toLowerCase();
   const topics: Array<[RegExp, RegExp]> = [
     [
       /domain|dns|nameserver|hosting|website|ssl|cutover/,
-      /website replacement|nameservers and dns/i,
+      /existing website|nameservers and dns/i,
     ],
     [
       /blueprint|profile|setup|onboard|next|focus/,
       /guided setup|other setup paths/i,
     ],
     [/gohighlevel|highlevel|ghl|import|transfer/, /other setup paths/i],
+    [/\bsms\b|text|a2p|10dlc|twilio|phone number|carrier/, /texting \(sms\)/i],
+    [/review/, /review requests/i],
     [/compliance|fair housing|legal|tax|financial/, /real-estate compliance/i],
     [
       /contact|lead|form|booking|calendar|follow-up|conversation/,
@@ -140,7 +147,7 @@ function productGuideFor(question: string, currentPath: string): string {
       ...sections.filter((section) => heading.test(section.slice(0, 120)))
     );
   }
-  return Array.from(new Set(selected)).join("\n").slice(0, 9000);
+  return Array.from(new Set(selected)).join("\n").slice(0, 12000);
 }
 
 function websiteTransferContext(value: unknown): string {
@@ -232,6 +239,7 @@ export async function POST(request: Request) {
         compileBusinessProfilePrompt(profile) ?? profileContext(profile);
     }
     context += foundationContext(workspaceSnap.data()?.onboardingFoundation);
+    context += workspaceStateContext(workspaceSnap.data());
     if (transferSnap?.exists) {
       currentTransfer = transferSnap.data() as Partial<WebsiteTransferDoc>;
       context += websiteTransferContext(currentTransfer);
@@ -257,7 +265,9 @@ export async function POST(request: Request) {
   // under a licensed agent's name, and it is the agent who carries it. The
   // knowledge base still describes the same boundaries so the model declines in
   // the same voice for phrasings this check does not predict.
-  const boundary = checkAdviceBoundaries(question);
+  // Review Requests is product help. A how-to about it is answered even when
+  // the phrasing brushes a legal pattern ("is it ok to ask for reviews").
+  const boundary = isReviewRequestHowTo(question) ? null : checkAdviceBoundaries(question);
   if (boundary) {
     return NextResponse.json({ answer: boundary.response, action: null });
   }
@@ -282,6 +292,8 @@ ${productGuideFor(question, currentPath)}
 --- END PRODUCT GUIDE ---
 
 You can also draft emails and SMS follow-ups, plan next steps for a client, prep them for appointments and listing presentations, and summarize what to focus on. Be concise, concrete, and action-first. Use short paragraphs or tight numbered steps. When drafting a message, output ready-to-send text. Never invent client data or product capabilities. When WEBSITE REPLACEMENT AUDIT CONTEXT is present, perform the audit immediately and do not ask the operator to repeat information AgentStack already has.${studioRails}${context}
+
+Before proposing any action, say in the answer exactly what it will do. Never say an action happened; it only happens after the operator confirms the card.
 
 You may PROPOSE one controlled action only when the operator clearly asks you to open a page, fill the current form from the approved Blueprint, or change a setting. A proposal never executes automatically; AgentStack will show a permission card and the operator must confirm it. Supported actions:
 - navigate: an AgentStack path beginning with /sa/${subAccountId ?? "WORKSPACE_ID"}/ or /me/settings. Lead Capture is the /forms route (never /lead-capture); the new booking editor is /booking/new (never /booking/create).
@@ -322,10 +334,8 @@ Today's date: ${new Date().toISOString().slice(0, 10)}.`;
     });
     const parsed = parseAssistantResponse(result.text);
     if (!parsed) {
-      return NextResponse.json({
-        answer: cleanAssistantAnswer(result.text),
-        action: null,
-      });
+      const answer = cleanAssistantAnswer(result.text);
+      return NextResponse.json({ answer, action: null, links: linksForAnswer(answer, subAccountId) });
     }
     const answer =
       typeof parsed.answer === "string" && parsed.answer.trim()
@@ -334,6 +344,7 @@ Today's date: ${new Date().toISOString().slice(0, 10)}.`;
     return NextResponse.json({
       answer,
       action: sanitizeZackAction(parsed.action),
+      links: linksForAnswer(answer, subAccountId),
     });
   } catch (err) {
     console.error("[assistant] LLM call failed", err);
