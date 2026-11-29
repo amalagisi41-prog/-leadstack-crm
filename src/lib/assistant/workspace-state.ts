@@ -38,3 +38,31 @@ export function isReviewRequestHowTo(question: string): boolean {
     /\b(request|ask|send|get|google|set ?up|turn on|automat|link|collect)\w*/i.test(question) &&
     !/\b(clause|contract|sued|liable|lawsuit)\b/i.test(question);
 }
+
+export interface MethodProgressLike {
+  completedCount: number;
+  total: number;
+  steps: { name: string; status: string; tasks: { label: string; done: boolean; skipped?: boolean }[] }[];
+  nextStep: { name: string; nextTask?: { label: string } | null } | null;
+}
+
+/** Setup progress exactly as the Setup page computes it. */
+export function setupProgressContext(p: MethodProgressLike | null): string {
+  if (!p) return "";
+  const done = p.steps.filter((s) => s.status === "complete").map((s) => s.name);
+  const lines = [
+    `Setup progress (same figures as Connect & Set Up → Setup): ${p.completedCount} of ${p.total} steps complete${done.length ? ` (${done.join(", ")})` : ""}.`,
+    ...p.steps.map(
+      (s) =>
+        `- ${s.name}: ${s.status.replace("_", " ")}. Open tasks: ${s.tasks.filter((t) => !t.done && !t.skipped).map((t) => t.label).join("; ") || "none"}.`,
+    ),
+    p.nextStep
+      ? `Next: ${p.nextStep.name}${p.nextStep.nextTask ? ` → ${p.nextStep.nextTask.label}` : ""}.`
+      : "All steps complete.",
+  ];
+  return `\n\n--- SETUP PROGRESS (read just now; quote it, never contradict it) ---\n${lines.join("\n")}\n--- END SETUP PROGRESS ---`;
+}
+
+export function asksAboutSetup(question: string): boolean {
+  return /\b(set ?up|setting up|get started|getting started|new here|onboard|next|progress|where (do|should) i start|what('s| is) left|walk me through)\b/i.test(question);
+}

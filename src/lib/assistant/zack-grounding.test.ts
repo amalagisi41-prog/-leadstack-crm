@@ -90,3 +90,26 @@ describe("workspaceStateContext", () => {
     expect(t).toContain("NOT set");
   });
 });
+
+import { asksAboutSetup, setupProgressContext } from "./workspace-state";
+
+describe("setup progress for Zack", () => {
+  it("Q1 triggers the progress read", () => {
+    expect(asksAboutSetup(AUDIT[0])).toBe(true);
+    expect(asksAboutSetup(AUDIT[7])).toBe(false);
+  });
+  it("states real progress and the next step", () => {
+    const t = setupProgressContext({
+      completedCount: 2,
+      total: 6,
+      steps: [
+        { name: "Build", status: "complete", tasks: [{ label: "Add your business details", done: true }] },
+        { name: "Connect", status: "in_progress", tasks: [{ label: "Connect your email or phone", done: false }] },
+        { name: "Respond", status: "complete", tasks: [] },
+      ],
+      nextStep: { name: "Connect", nextTask: { label: "Connect your email or phone" } },
+    });
+    expect(t).toContain("2 of 6 steps complete (Build, Respond)");
+    expect(t).toContain("Next: Connect → Connect your email or phone");
+  });
+});

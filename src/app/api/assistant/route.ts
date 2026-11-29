@@ -27,7 +27,16 @@ import {
 } from "@/lib/assistant/cutover-guidance";
 import { recordAiUsage } from "@/lib/comms/ai/usage";
 import { linksForAnswer } from "@/lib/assistant/zack-screens";
-import { isReviewRequestHowTo, workspaceStateContext } from "@/lib/assistant/workspace-state";
+import {
+  asksAboutSetup,
+  isReviewRequestHowTo,
+  setupProgressContext,
+  workspaceStateContext,
+} from "@/lib/assistant/workspace-state";
+import { readOnboardingSignals } from "@/lib/onboarding/read-signals";
+import { summarizeOnboardingCompletion } from "@/lib/onboarding/completion";
+import { computeMethodProgress, methodInputsFor } from "@/lib/onboarding/method";
+import type { SubAccountDoc } from "@/types/tenancy";
 
 /**
  * POST /api/assistant
@@ -240,6 +249,23 @@ export async function POST(request: Request) {
     }
     context += foundationContext(workspaceSnap.data()?.onboardingFoundation);
     context += workspaceStateContext(workspaceSnap.data());
+    if (workspaceSnap.exists && asksAboutSetup(question)) {
+      try {
+        const sub = workspaceSnap.data() as SubAccountDoc;
+        const p = (snap.exists ? snap.data() : {}) as Partial<BusinessProfileContent> & { licenseNumber?: string };
+        const identityDone = Boolean(p.brokerage?.trim() && p.licenseNumber?.trim() && p.serviceAreas?.trim());
+        const signals = await readOnboardingSignals(getAdminDb(), subAccountId);
+        const completion = summarizeOnboardingCompletion(
+          signals,
+          (sub.onboardingStepsCompleted ?? []) as string[],
+        );
+        context += setupProgressContext(
+          computeMethodProgress(methodInputsFor(sub, identityDone, completion.doneStepIds)),
+        );
+      } catch (err) {
+        console.warn("[assistant] setup progress unavailable", err);
+      }
+    }
     if (transferSnap?.exists) {
       currentTransfer = transferSnap.data() as Partial<WebsiteTransferDoc>;
       context += websiteTransferContext(currentTransfer);
