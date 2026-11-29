@@ -96,11 +96,12 @@ export function OnboardingVideosSection() {
         <div>
           <h2 className="text-sm font-semibold">Onboarding videos</h2>
           <p className="text-xs text-muted-foreground">
-            A short Zack video exists for each of these setup topics; you can
-            preview each one below. Workspaces don&apos;t yet show a
-            &ldquo;Watch&rdquo; button per step, so these links are saved for
-            when they do. Paste your own link (Loom, YouTube, Vimeo, any URL) to
-            replace a video, or leave it blank to keep Zack&apos;s.
+            Workspace users don&apos;t see per-step videos today: setup steps
+            don&apos;t have a &ldquo;Watch&rdquo; button yet. The one video they
+            do see is Zack&apos;s welcome tour on the Setup page. You can save a
+            link per topic now (Loom, YouTube, Vimeo, any URL) and it will be
+            used once per-step videos are switched on. Blank fields stay blank
+            for now.
           </p>
         </div>
       </div>
@@ -124,7 +125,7 @@ export function OnboardingVideosSection() {
               onChange={(e) =>
                 setUrls((prev) => ({ ...prev, [step.id]: e.target.value }))
               }
-              placeholder="Using the built-in Zack video. Paste a link to replace it"
+              placeholder="Paste a video link (not shown to workspaces yet)"
             />
             {!urls[step.id]?.trim() ? (
               <a
@@ -133,7 +134,7 @@ export function OnboardingVideosSection() {
                 rel="noreferrer"
                 className="text-[11px] font-medium text-primary hover:underline"
               >
-                Watch the built-in Zack video
+                Preview the draft Zack video for this topic
               </a>
             ) : null}
           </div>
@@ -143,8 +144,8 @@ export function OnboardingVideosSection() {
       <div className="flex items-center justify-between gap-3">
         <p className="text-[11px] text-muted-foreground">
           {filledCount === 0
-            ? `All ${ONBOARDING_STEPS.length} steps use the built-in Zack videos`
-            : `${filledCount} custom ${filledCount === 1 ? "link" : "links"}; the rest use the built-in Zack videos`}
+            ? "No custom links saved. Workspace users don't see per-step videos yet."
+            : `${filledCount} custom ${filledCount === 1 ? "link" : "links"} saved. Workspace users don't see per-step videos yet.`}
         </p>
         <div className="flex items-center gap-2">
           <Button
@@ -169,7 +170,7 @@ export function OnboardingVideosSection() {
       {showPreview && (
         <div className="rounded-2xl border bg-muted/30 p-4">
           <p className="mb-3 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
-            What new agents see · updates live as you type
+            Preview of a per-step checklist that workspaces don&apos;t show yet · updates as you type
           </p>
           <OnboardingChecklist preview videosOverride={previewVideos} />
         </div>
