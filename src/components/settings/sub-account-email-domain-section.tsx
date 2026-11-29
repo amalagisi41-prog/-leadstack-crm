@@ -167,7 +167,7 @@ function ReplyToBanner({
             type="email"
             value={value}
             onChange={(e) => setValue(e.target.value)}
-            placeholder="you@yourbrokerage.com"
+            placeholder="name@example.com"
             className="bg-background h-9 w-full max-w-xs"
             required
           />

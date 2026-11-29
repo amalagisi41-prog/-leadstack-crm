@@ -7,16 +7,20 @@
  */
 export const EXAMPLE_VALUES = {
   contactName: "Jane Doe",
-  contactEmail: "jane@acme.com",
+  contactEmail: "name@example.com",
   contactPhone: "+15551234567",
   agencyName: "Acme Marketing Co.",
   logoUrl: "https://yourcdn.com/agency-logo.svg",
-  supportEmail: "hello@yourbrand.com",
+  supportEmail: "name@example.com",
   primaryDomain: "yourbrand.com",
 } as const;
 
+// Earlier example emails stay recognised, so a stored copy of one still
+// reads as empty after the examples changed.
+const LEGACY_EXAMPLES = ["jane@acme.com", "hello@yourbrand.com"];
+
 const KNOWN = new Set(
-  Object.values(EXAMPLE_VALUES).map((v) => v.trim().toLowerCase())
+  [...Object.values(EXAMPLE_VALUES), ...LEGACY_EXAMPLES].map((v) => v.trim().toLowerCase())
 );
 
 export function isExampleValue(value: string | null | undefined): boolean {

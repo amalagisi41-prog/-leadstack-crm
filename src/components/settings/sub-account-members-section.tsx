@@ -316,7 +316,7 @@ export function SubAccountMembersSection() {
             <Input
               id="invite-email"
               type="email"
-              placeholder="teammate@example.com"
+              placeholder="name@example.com"
               value={inviteEmail}
               onChange={(e) => setInviteEmail(e.target.value)}
               className="pl-8"

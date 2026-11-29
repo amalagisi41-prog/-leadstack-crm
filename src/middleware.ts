@@ -14,6 +14,9 @@ const PUBLIC_PATHS = [
   "/privacy",
   // AgentStack's own licensing policy — linked from the public footer.
   "/licensing",
+  // Public contact + support pages (show the contact address).
+  "/contact",
+  "/support",
   "/about",
   "/security",
   "/help",

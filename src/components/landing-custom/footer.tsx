@@ -132,12 +132,12 @@ export function Footer({ brand }: { brand: ResolvedBrand }) {
             <h3 className="mb-3 text-sm font-semibold">Contact</h3>
             <ul className="space-y-2 text-sm text-[#526078]">
               <li>
-                <a
-                  href={`mailto:${brand.supportEmail}`}
+                <Link
+                  href="/contact"
                   className="transition-colors hover:text-[#173B7A]"
                 >
                   Contact
-                </a>
+                </Link>
               </li>
               <li>
                 <a

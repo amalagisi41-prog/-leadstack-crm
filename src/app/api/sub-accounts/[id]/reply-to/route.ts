@@ -51,7 +51,7 @@ export async function PATCH(
     const normalized = body.replyToEmail.trim().toLowerCase();
     if (!EMAIL_RE.test(normalized)) {
       return NextResponse.json(
-        { error: "Enter a valid email address, like you@yourbrokerage.com." },
+        { error: "Enter a valid email address, like name@example.com." },
         { status: 400 },
       );
     }

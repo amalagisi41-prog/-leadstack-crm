@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Pricing } from "@/components/landing-custom/pricing";
+import { CUSTOM_BRAND } from "@/config/landing";
 export const metadata: Metadata = {
   title: "Pricing — AgentStack CRM",
   description:
@@ -48,6 +49,14 @@ export default function PricingPage() {
             Read the IDX connection guide
           </Link>
           .
+        </p>
+        <h3>Still have a question?</h3>
+        <p>
+          Email{" "}
+          <a href={`mailto:${CUSTOM_BRAND.supportEmail}`}>
+            {CUSTOM_BRAND.supportEmail}
+          </a>{" "}
+          or visit the <Link href="/contact">contact page</Link>.
         </p>
       </section>
     </main>

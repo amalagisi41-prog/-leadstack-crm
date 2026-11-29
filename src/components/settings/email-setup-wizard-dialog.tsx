@@ -288,7 +288,7 @@ export function EmailSetupWizardDialog({
                       type="email"
                       value={replyToEmail}
                       onChange={(e) => setReplyToEmail(e.target.value)}
-                      placeholder="you@yourbrokerage.com"
+                      placeholder="name@example.com"
                       required
                       className="mt-1"
                     />
