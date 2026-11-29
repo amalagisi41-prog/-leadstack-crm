@@ -1,3 +1,5 @@
+import { checkMemoryFact, isMemoryCategory, type MemoryCategory } from "./memory";
+
 export const ZACK_AI_CHANNELS = [
   "sms",
   "email",
@@ -45,7 +47,16 @@ export type ZackAction =
       type: "set_feature_gate";
       feature: ZackFeatureGate;
       enabled: boolean;
-    });
+    })
+  | (ZackActionBase & {
+      type: "remember";
+      category: MemoryCategory;
+      fact: string;
+      /** Set when this replaces a stored entry the agent contradicted. */
+      replacesId: string | null;
+      replacesFact: string | null;
+    })
+  | (ZackActionBase & { type: "forget"; entryId: string; fact: string });
 
 function text(value: unknown, max = 180): string | null {
   return typeof value === "string" && value.trim()
@@ -118,6 +129,28 @@ export function sanitizeZackAction(value: unknown): ZackAction | null {
       label,
       description,
     };
+  }
+
+  if (raw.type === "remember" && isMemoryCategory(raw.category)) {
+    const check = checkMemoryFact(raw.fact);
+    if (!check.ok) return null;
+    const replacesId = text(raw.replacesId, 64);
+    return {
+      type: "remember",
+      category: raw.category,
+      fact: check.fact,
+      replacesId: replacesId && /^[A-Za-z0-9_-]+$/.test(replacesId) ? replacesId : null,
+      replacesFact: text(raw.replacesFact, 300),
+      label,
+      description,
+    };
+  }
+
+  if (raw.type === "forget") {
+    const entryId = text(raw.entryId, 64);
+    const fact = text(raw.fact, 300);
+    if (!entryId || !fact || !/^[A-Za-z0-9_-]+$/.test(entryId)) return null;
+    return { type: "forget", entryId, fact, label, description };
   }
 
   return null;

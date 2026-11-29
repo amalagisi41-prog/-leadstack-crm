@@ -43,6 +43,7 @@ beforeEach(async () => {
     await setDoc(doc(db, "subAccounts/sa1/subAccountMembers/admin1"), { status: "active", role: "admin" });
     await setDoc(doc(db, "subAccounts/sa1/subAccountMembers/collab1"), { status: "active", role: "collaborator" });
     await setDoc(doc(db, "subAccounts/sa1/secrets/twilio"), { authToken: "test-token" });
+    await setDoc(doc(db, "subAccounts/sa1/zackMemory/m1"), { category: "market", fact: "Farm: Stamford" });
     await setDoc(doc(db, "reviewRequests/r1"), { agencyId: "ag1", subAccountId: "sa1", status: "queued" });
   });
 });
@@ -62,6 +63,25 @@ describe("Firestore: integration secrets", () => {
   it("no client can write a secret", async () => {
     const db = env.authenticatedContext("admin1", active()).firestore();
     await assertFails(setDoc(doc(db, "subAccounts/sa1/secrets/twilio"), { authToken: "x" }));
+  });
+});
+
+describe("Firestore: Zack memory", () => {
+  it("no client — member, admin, agency owner or another workspace — can read it", async () => {
+    for (const [uid, claims] of [
+      ["collab1", active()],
+      ["admin1", active()],
+      ["owner1", active({ agencyRole: "owner" })],
+      ["stranger", active({ agencyId: "ag1" })],
+    ] as const) {
+      const db = env.authenticatedContext(uid, claims).firestore();
+      await assertFails(getDoc(doc(db, "subAccounts/sa1/zackMemory/m1")));
+    }
+  });
+
+  it("no client can write a memory directly", async () => {
+    const db = env.authenticatedContext("admin1", active()).firestore();
+    await assertFails(setDoc(doc(db, "subAccounts/sa1/zackMemory/m2"), { fact: "x" }));
   });
 });
 

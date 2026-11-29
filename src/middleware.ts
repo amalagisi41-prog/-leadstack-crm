@@ -172,6 +172,9 @@ const PUBLIC_PATHS = [
   // from /public but .js isn't in the middleware matcher's static-asset
   // exclusion list (unlike images), so it still needs an explicit entry.
   "/manifest.webmanifest",
+  // Deploy-complete signal: a public text file whose content changes with
+  // each release, so a live check can tell a new build is serving.
+  "/build-marker.txt",
   "/sw.js",
   // Zack's onboarding videos (also excluded from the matcher by extension;
   // listed here too so a matcher change can never re-gate them).
