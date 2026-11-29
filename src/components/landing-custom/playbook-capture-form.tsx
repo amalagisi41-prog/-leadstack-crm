@@ -151,7 +151,7 @@ export function PlaybookCaptureForm() {
                     <input
                       type="email"
                       required
-                      placeholder="you@example.com"
+                      placeholder="name@example.com"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       className="w-full rounded-xl border border-[#E7DCC7] bg-white px-3 py-2.5 text-sm text-[#173B7A] placeholder:text-[#7B8AA1]/60 focus:border-[#4F91FF]/60 focus:outline-none focus:ring-1 focus:ring-[#4F91FF]/30"

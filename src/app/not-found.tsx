@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { subAccountHomeFromPath } from "@/lib/navigation/sub-account-routes";
+import { CUSTOM_BRAND } from "@/config/landing";
 
 /**
  * A recoverable fallback for stale bookmarks, mistyped URLs, and dead links
@@ -68,7 +69,13 @@ export default function NotFound() {
         <p className="text-muted-foreground mt-6 text-xs">
           If you got here by clicking something inside AgentStack, that&apos;s a
           broken link on our side — send us the address above and we&apos;ll fix
-          it.
+          it.{" "}
+          <a
+            href={`mailto:${CUSTOM_BRAND.supportEmail}`}
+            className="text-primary underline underline-offset-2"
+          >
+            {CUSTOM_BRAND.supportEmail}
+          </a>
         </p>
       </div>
     </main>

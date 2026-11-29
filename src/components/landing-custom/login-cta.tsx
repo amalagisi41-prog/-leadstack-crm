@@ -34,7 +34,7 @@ export function LoginCta({ brand }: { brand: ResolvedBrand }) {
               <div>
                 <label className="block text-xs font-medium text-blue-300/80 mb-1.5">Email address</label>
                 <div className="rounded-lg border border-blue-800/50 bg-blue-950/50 px-3 py-2.5 text-sm text-blue-300/40">
-                  you@example.com
+                  name@example.com
                 </div>
               </div>
               <div>

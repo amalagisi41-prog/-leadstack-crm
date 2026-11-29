@@ -278,7 +278,7 @@ export function AgentProfileSection() {
                 type="email"
                 value={notifyEmail}
                 onChange={(e) => setNotifyEmail(e.target.value)}
-                placeholder="you@example.com"
+                placeholder="name@example.com"
               />
             </div>
           </div>

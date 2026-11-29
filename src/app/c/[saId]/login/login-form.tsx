@@ -70,7 +70,7 @@ export function MemberLoginForm({
           autoComplete="email"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
-          placeholder="you@example.com"
+          placeholder="name@example.com"
           required
           autoFocus
           className="border-[#E4E4E4] bg-white text-[#202124] placeholder:text-[#909090]"

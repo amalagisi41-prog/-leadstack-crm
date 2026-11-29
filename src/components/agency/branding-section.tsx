@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LogoMark } from "@/components/brand/logo-mark";
+import { CUSTOM_BRAND } from "@/config/landing";
 
 const URL_RE = /^https?:\/\/.+/i;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -36,7 +37,8 @@ export function BrandingSection() {
       // Real saved values only — a stored example reads as empty.
       setName(agency.name === "AgentStack" ? "" : realValueOrEmpty(agency.name));
       setLogoUrl(realValueOrEmpty(agency.logoUrl));
-      setSupportEmail(realValueOrEmpty(agency.supportEmail));
+      // Show the address the public site actually uses, editable in place.
+      setSupportEmail(realValueOrEmpty(agency.supportEmail) || CUSTOM_BRAND.supportEmail);
       setPrimaryDomain(realValueOrEmpty(agency.primaryDomain));
       setHydrated(true);
     }
@@ -85,7 +87,8 @@ export function BrandingSection() {
         body: JSON.stringify({
           name: trimmedName,
           logoUrl: trimmedLogo || null,
-          supportEmail: trimmedEmail || null,
+          // The built-in default is stored as null so it keeps tracking the default.
+          supportEmail: trimmedEmail && trimmedEmail !== CUSTOM_BRAND.supportEmail ? trimmedEmail : null,
           primaryDomain: trimmedDomain || null,
         }),
       });
@@ -165,8 +168,10 @@ export function BrandingSection() {
           />
         </div>
         <p className="text-[11px] text-muted-foreground">
-          Used for &ldquo;Talk to us&rdquo; CTAs, the FAQ contact line, and
-          the footer on the public landing page.
+          The contact address on your public site: the &ldquo;Talk to us&rdquo;
+          buttons, the FAQ contact line and the footer. Changing it changes the
+          address visitors see and email. Clear it to go back to the default,{" "}
+          {CUSTOM_BRAND.supportEmail}.
         </p>
       </div>
 

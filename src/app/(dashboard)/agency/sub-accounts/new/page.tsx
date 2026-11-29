@@ -227,7 +227,7 @@ export default function NewSubAccountPage() {
               <Input
                 id="contact-email"
                 type="email"
-                placeholder="jane@acme.com"
+                placeholder="name@example.com"
                 value={contactEmail}
                 onChange={(e) => setContactEmail(e.target.value)}
                 className="pl-8"

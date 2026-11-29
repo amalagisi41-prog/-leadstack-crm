@@ -255,7 +255,7 @@ export function SubAccountA2pSection() {
               type="email"
               value={supportEmail}
               onChange={(e) => setSupportEmail(e.target.value)}
-              placeholder="hello@yourbrokerage.com"
+              placeholder="name@example.com"
             />
           </div>
           <div className="space-y-1.5">
@@ -352,7 +352,7 @@ export function SubAccountA2pSection() {
               type="email"
               value={updateEmail}
               onChange={(e) => setUpdateEmail(e.target.value)}
-              placeholder={supportEmail || "ops@yourbrokerage.com"}
+              placeholder={supportEmail || "name@example.com"}
             />
           </div>
           <div className="space-y-1.5 md:col-span-2">

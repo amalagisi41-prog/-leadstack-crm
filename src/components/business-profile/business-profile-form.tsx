@@ -931,7 +931,7 @@ export function BusinessProfileForm() {
               className={input}
               value={content.email}
               onChange={(e) => set("email", e.target.value)}
-              placeholder="jane@brokerage.com"
+              placeholder="name@example.com"
             />
           </Field>
           <Field label="Website" {...ai("website")}>
