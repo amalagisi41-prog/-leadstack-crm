@@ -10,6 +10,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
   A2P_ENTITY_TYPES,
   A2P_OPT_IN_METHODS,
   A2P_STEPS,
@@ -78,6 +86,7 @@ export function SubAccountA2pSection() {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [removeConfirmOpen, setRemoveConfirmOpen] = useState(false);
   const hydrated = useRef(false);
   const businessLegalNameTouched = useRef(false);
   const [blueprintLoaded, setBlueprintLoaded] = useState(false);
@@ -188,13 +197,13 @@ export function SubAccountA2pSection() {
   }
 
   async function removeEinLetter() {
-    if (!window.confirm("Delete the uploaded EIN letter? This removes the private file from storage.")) return;
     setUploading(true);
     try {
       const res = await fetch(`/api/sub-accounts/${subAccountId}/a2p-registration/document`, { method: "DELETE" });
       const data = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(data.error ?? "Could not delete the file.");
       set("einDocumentName", null);
+      setRemoveConfirmOpen(false);
       toast.success("EIN letter removed.");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not delete the file.");
@@ -312,7 +321,7 @@ export function SubAccountA2pSection() {
                     <input id="a2p-doc" type="file" accept="application/pdf,image/png,image/jpeg" className="sr-only" disabled={!isAdmin || uploading} onChange={(e) => { if (e.target.files?.[0]) upload(e.target.files[0]); e.currentTarget.value = ""; }} />
                   </label>
                   {draft.einDocumentName ? (
-                    <Button type="button" variant="outline" size="sm" disabled={!isAdmin || uploading} onClick={removeEinLetter}>
+                    <Button type="button" variant="outline" size="sm" disabled={!isAdmin || uploading} onClick={() => setRemoveConfirmOpen(true)}>
                       <Trash2 className="mr-1 h-4 w-4" /> Remove file
                     </Button>
                   ) : null}
@@ -473,6 +482,25 @@ export function SubAccountA2pSection() {
       ) : (
         <p className="mt-6 text-xs text-muted-foreground">Only a workspace admin can edit the registration.</p>
       )}
+      <Dialog open={removeConfirmOpen} onOpenChange={(open) => { if (!uploading) setRemoveConfirmOpen(open); }}>
+        <DialogContent className="sm:max-w-md" data-testid="confirm-remove-ein-letter">
+          <DialogHeader>
+            <DialogTitle>Remove the EIN letter?</DialogTitle>
+            <DialogDescription>
+              This permanently deletes the private file from storage and removes it from this workspace&apos;s registration draft.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button type="button" variant="ghost" onClick={() => setRemoveConfirmOpen(false)} disabled={uploading}>
+              Keep file
+            </Button>
+            <Button type="button" variant="destructive" onClick={removeEinLetter} disabled={uploading}>
+              {uploading ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Trash2 className="mr-1 h-4 w-4" />}
+              {uploading ? "Removing…" : "Remove file"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </section>
   );
 }
