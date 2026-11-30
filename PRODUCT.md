@@ -66,11 +66,11 @@ Subheadline:
 
 Primary CTA
 
-Start Free
+Use the current approved paid offer. The live Solo offer is: “Pay $99 today. Includes one bonus month; automatic renewal starts in two months at $99/month.” Do not say “Start Free” or imply a free tier unless one is explicitly approved as a separate pricing decision. Keep all offer copy consistent with the live pricing page.
 
 Secondary CTA
 
-See How It Works (90 Seconds)
+Show a video CTA only when its published video and destination are verified. Do not promise a video length or use “See How It Works (90 Seconds)” without confirming that exact video exists. Otherwise, use an existing, live product-explanation destination.
 
 --------------------------------------------------------
 
@@ -80,7 +80,7 @@ Replace feature-first messaging with this six-step framework.
 
 1. Build
 
-Create your AI Business Profile.
+Complete your Business Blueprint.
 
 Tell AgentStack about your business one time.
 
@@ -88,17 +88,11 @@ Tell AgentStack about your business one time.
 
 Import contacts.
 
-Connect email.
+Connect email when the integration is available and its state is verified.
 
-Phone.
+Phone and other integrations only when available and verified for the workspace.
 
-Calendar.
-
-Google Business Profile.
-
-Website.
-
-Social accounts.
+Availability is provider- and workspace-state dependent. Do not present an integration as connected or ready until its successful state is confirmed. Mark unavailable or not-yet-connected services plainly; never imply setup is complete from the presence of a setup option.
 
 3. Capture
 
@@ -151,7 +145,7 @@ Estimated completion:
 Progress Bar
 
 Step 1
-Business Profile
+Business Blueprint
 
 Step 2
 Import Existing Contacts
@@ -176,19 +170,13 @@ Estimated setup time.
 
 Whether it can be skipped.
 
+This six-step checklist is the practical setup sequence, not a second version of The AgentStack Method™. Map checklist steps to the Method's Build → Connect → Capture → Respond → Nurture → Close stages; show progress in both using the same underlying completion state.
+
 --------------------------------------------------------
 
-BUSINESS PROFILE (formerly Knowledge Base)
+BUSINESS BLUEPRINT (CURRENT PRODUCT LABEL)
 
-Rename "Knowledge Base" to:
-
-Business Profile
-
-or
-
-AI Business Profile
-
-This becomes the single source of truth for the platform.
+The Business Blueprint is the current single source of truth for each customer's business. Keep the live label intact. Any future rename is only a direction for a dedicated, reviewed naming pass as specified above.
 
 It contains:
 
@@ -215,21 +203,15 @@ Changing one item updates the entire platform.
 
 IMPORT CONTACTS
 
-Immediately after creating the Business Profile:
+Immediately after completing the Business Blueprint:
 
 "Bring Your Business With You."
 
 Support importing from:
 
-CSV
+CSV (the currently verified import path).
 
-Excel
-
-Google Contacts
-
-Outlook
-
-Existing CRMs
+Treat Excel, Google Contacts, Outlook, and direct CRM migrations as roadmap items unless each is implemented and verified. Do not advertise them as available import sources before then.
 
 AI automatically:
 
@@ -263,9 +245,9 @@ Contacts requiring attention
 
 --------------------------------------------------------
 
-SIMPLIFY PRODUCT LANGUAGE
+NAMING DIRECTION — NOT A CURRENT LABEL CHANGE
 
-Replace technical software terms.
+The current product source of truth is Business Blueprint. The following terminology is a future naming direction, not an instruction to rename shipped UI or documentation immediately. Apply any rename only in a dedicated, reviewed pass that updates all affected product surfaces and includes Zack re-grounding plus the full eight-question re-ask. Until then, use the live product labels consistently, including Business Blueprint.
 
 CRM
 
@@ -315,7 +297,7 @@ Why does it matter?
 
 When should I use it?
 
-Typical conversion rate
+Measured conversion results, only when a reliable source, time period, denominator, and definition are available. Otherwise omit conversion-rate claims.
 
 Best practices
 
@@ -357,7 +339,7 @@ Every system explains:
 
 Purpose
 
-Expected conversion
+Measured results only when supported by reliable, clearly defined evidence; otherwise omit conversion claims.
 
 Best traffic source
 
@@ -379,7 +361,7 @@ Users answer business questions.
 
 AgentStack configures AI automatically.
 
-Every AI assistant references the Business Profile before generating responses.
+Every AI assistant references the Business Blueprint before generating responses.
 
 --------------------------------------------------------
 
