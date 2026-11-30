@@ -10,6 +10,24 @@ Do not simply redesign the UI. Reposition the entire product experience around s
 
 --------------------------------------------------------
 
+AGENTSTACK'S BUSINESS AND CUSTOMER MODEL
+
+AgentStack is the software company and independent software vendor (ISV), operating a package of services and tools for real estate professionals. Realtors, teams, and brokerages sign up as AgentStack customers, create workspaces, and onboard and customize the product to fit their businesses. The product supports a white-label customer experience: customers can apply their own business identity to the surfaces intended for their clients, while AgentStack remains the platform operator and provider.
+
+Keep these roles distinct throughout the product, documentation, integrations, and onboarding:
+
+• AgentStack is the platform provider and ISV.
+• A realtor, team, or brokerage using the product is an AgentStack customer.
+• Each customer workspace is a separate tenant; customer identity, configuration, data, integrations, and messaging registration belong to that customer.
+• White-label customization belongs to the customer workspace and its client-facing surfaces; it does not turn the customer into the operator of AgentStack's platform.
+• AgentStack's own company or operator identity must not be presented as a realtor customer's business identity or used in place of the customer's legal details, consent, or registrations.
+
+Customer-facing copy should speak to realtors signing up for and configuring AgentStack. Internal admin and platform setup should be clearly distinguished from customer onboarding. Guided setup should lead each customer through their choices and configuration, including messaging, and make the next action and any requirements clear. A platform-level provider profile does not replace a customer's business profile or any customer-level verification required by a connected provider.
+
+For communications and A2P registration, show only provider-backed statuses and current eligibility. Do not imply that a workspace's registration was submitted, approved, or rejected unless that state is confirmed by the provider. Keep each workspace's sender and registration isolated. The number-selection flow must explain the available paths, limits, and required customer confirmations without implying that AgentStack's own account or identity is the realtor's.
+
+--------------------------------------------------------
+
 CORE BRAND POSITION
 
 AgentStack is NOT a CRM.
@@ -48,11 +66,27 @@ Subheadline:
 
 Primary CTA
 
-Start Free
+Until the launch gates below are met, use the current live Solo offer: “Pay $99 today. Includes one bonus month; automatic renewal starts in two months at $99/month.” Do not advertise a free trial before those gates are met. Once they are met, update homepage, /pricing, signup, and billing copy together in one implementation pass.
+
+PRICING DECISION — 14-DAY FREE TRIAL (approved Nov 30, 2026; launch gated)
+
+New signups will be offered a 14-day free trial of AgentStack Solo. This is the approved pricing decision anticipated by the offer rules above; after all launch gates are met, it supersedes the paid-entry-only offer.
+
+The trial is 14 days, not 10. A2P and Trust Hub approval can consume most of a 10-day window before a customer can send a first text, so the trial must not expire before the core texting experience can activate.
+
+Collect a payment card at signup. Charge the first $99 on day 14; the existing bonus-month structure applies after that charge, with automatic renewal two months later at $99/month. A customer who cancels in the billing portal before day 14 is charged nothing.
+
+The trial may launch only when all three gates are met:
+
+1. Stripe test-mode evidence covers a trial converting to a paid subscription.
+2. The fresh-account end-to-end smoke test passes.
+3. Twilio provisioning is live so a trial customer can activate texting within the trial window.
+
+Until all three gates are met, no page may advertise the trial and the live offer remains: “Pay $99 today. Includes one bonus month; automatic renewal starts in two months at $99/month.” When the gates are met, change homepage, /pricing, signup, and billing copy together in one implementation pass, and update this section with the launch date. This section records approved direction only; it does not change live copy, Stripe configuration, plans, subscriptions, or billing behavior.
 
 Secondary CTA
 
-See How It Works (90 Seconds)
+Show a video CTA only when its published video and destination are verified. Do not promise a video length or use “See How It Works (90 Seconds)” without confirming that exact video exists. Otherwise, use an existing, live product-explanation destination.
 
 --------------------------------------------------------
 
@@ -62,7 +96,7 @@ Replace feature-first messaging with this six-step framework.
 
 1. Build
 
-Create your AI Business Profile.
+Complete your Business Blueprint.
 
 Tell AgentStack about your business one time.
 
@@ -70,17 +104,11 @@ Tell AgentStack about your business one time.
 
 Import contacts.
 
-Connect email.
+Connect email when the integration is available and its state is verified.
 
-Phone.
+Phone and other integrations only when available and verified for the workspace.
 
-Calendar.
-
-Google Business Profile.
-
-Website.
-
-Social accounts.
+Availability is provider- and workspace-state dependent. Do not present an integration as connected or ready until its successful state is confirmed. Mark unavailable or not-yet-connected services plainly; never imply setup is complete from the presence of a setup option.
 
 3. Capture
 
@@ -133,7 +161,7 @@ Estimated completion:
 Progress Bar
 
 Step 1
-Business Profile
+Business Blueprint
 
 Step 2
 Import Existing Contacts
@@ -158,19 +186,13 @@ Estimated setup time.
 
 Whether it can be skipped.
 
+This six-step checklist is the practical setup sequence, not a second version of The AgentStack Method™. Map checklist steps to the Method's Build → Connect → Capture → Respond → Nurture → Close stages; show progress in both using the same underlying completion state.
+
 --------------------------------------------------------
 
-BUSINESS PROFILE (formerly Knowledge Base)
+BUSINESS BLUEPRINT (CURRENT PRODUCT LABEL)
 
-Rename "Knowledge Base" to:
-
-Business Profile
-
-or
-
-AI Business Profile
-
-This becomes the single source of truth for the platform.
+The Business Blueprint is the current single source of truth for each customer's business. Keep the live label intact. Any future rename is only a direction for a dedicated, reviewed naming pass as specified above.
 
 It contains:
 
@@ -197,21 +219,15 @@ Changing one item updates the entire platform.
 
 IMPORT CONTACTS
 
-Immediately after creating the Business Profile:
+Immediately after completing the Business Blueprint:
 
 "Bring Your Business With You."
 
 Support importing from:
 
-CSV
+CSV (the currently verified import path).
 
-Excel
-
-Google Contacts
-
-Outlook
-
-Existing CRMs
+Treat Excel, Google Contacts, Outlook, and direct CRM migrations as roadmap items unless each is implemented and verified. Do not advertise them as available import sources before then.
 
 AI automatically:
 
@@ -245,9 +261,9 @@ Contacts requiring attention
 
 --------------------------------------------------------
 
-SIMPLIFY PRODUCT LANGUAGE
+NAMING DIRECTION — NOT A CURRENT LABEL CHANGE
 
-Replace technical software terms.
+The current product source of truth is Business Blueprint. The following terminology is a future naming direction, not an instruction to rename shipped UI or documentation immediately. Apply any rename only in a dedicated, reviewed pass that updates all affected product surfaces and includes Zack re-grounding plus the full eight-question re-ask. Until then, use the live product labels consistently, including Business Blueprint.
 
 CRM
 
@@ -297,7 +313,7 @@ Why does it matter?
 
 When should I use it?
 
-Typical conversion rate
+Measured conversion results, only when a reliable source, time period, denominator, and definition are available. Otherwise omit conversion-rate claims.
 
 Best practices
 
@@ -339,7 +355,7 @@ Every system explains:
 
 Purpose
 
-Expected conversion
+Measured results only when supported by reliable, clearly defined evidence; otherwise omit conversion claims.
 
 Best traffic source
 
@@ -361,7 +377,7 @@ Users answer business questions.
 
 AgentStack configures AI automatically.
 
-Every AI assistant references the Business Profile before generating responses.
+Every AI assistant references the Business Blueprint before generating responses.
 
 --------------------------------------------------------
 
