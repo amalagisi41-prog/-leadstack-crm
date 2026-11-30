@@ -1,6 +1,6 @@
 import "server-only";
 
-import { hydrateTwilioConfig, writeTwilioSecrets } from "@/lib/comms/sub-account-secrets";
+import { hydrateTwilioConfig } from "@/lib/comms/sub-account-secrets";
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
@@ -155,13 +155,12 @@ export async function POST(
     lastValidatedAt: new Date(),
     inboundWebhookSecret: null,
   };
-  // Token goes to the server-only secrets store; the member-readable parent
-  // doc only gets the public `authTokenSet` marker. The explicit delete
-  // clears any legacy inline copy (set+merge deep-merges maps).
-  await writeTwilioSecrets(subAccountId, { authToken });
+  // Commit the server-only token and its public config atomically, so a
+  // rejected number claim cannot overwrite this workspace's existing secret.
   const db = getAdminDb();
   const workspaceRef = db.doc(`subAccounts/${subAccountId}`);
   const claimRef = db.doc(`twilioNumberClaims/${numberClaimId(fromNumber)}`);
+  const secretRef = db.doc(`subAccounts/${subAccountId}/secrets/twilio`);
   try {
     await db.runTransaction(async (tx) => {
       const [claim, current, matches] = await Promise.all([
@@ -186,6 +185,10 @@ export async function POST(
       if (old?.enabled && old.fromNumber && old.fromNumber !== fromNumber) {
         tx.delete(db.doc(`twilioNumberClaims/${numberClaimId(old.fromNumber)}`));
       }
+      tx.set(secretRef, {
+        authToken,
+        updatedAt: FieldValue.serverTimestamp(),
+      }, { merge: true });
       tx.set(claimRef, {
         subAccountId,
         ...(typeof agencyId === "string" ? { agencyId } : {}),
