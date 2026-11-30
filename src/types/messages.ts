@@ -4,9 +4,8 @@ import type { Timestamp, FieldValue } from "firebase/firestore";
  * Per-contact SMS messages — the chat thread lives at:
  *   contacts/{contactId}/messages/{messageId}
  *
- * Only populated when the parent sub-account has `twilioConfig.enabled === true`.
- * In shared-sender mode (env-var Twilio) we don't write here; the existing
- * activity timeline still records `sms_sent` rows so nothing regresses.
+ * Workspace SMS messages are sent through that workspace's own Twilio
+ * account and stored here for the conversation thread.
  *
  * Doc IDs: prefer Twilio's MessageSid so retries from Twilio dedupe naturally
  * (the inbound webhook can use `set(..., { merge: true })` and shrug off

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkCompleteness, checkSamples, draftFromStored, maskEin, normalizeEin, smsSegments, a2pSummary } from "./registration";
+import { a2pTrackFor, checkCompleteness, checkSamples, draftFromStored, maskEin, normalizeEin, smsSegments, a2pSummary } from "./registration";
 
 const full = {
   businessLegalName: "Jane Doe Realty LLC", entityType: "llc", einSet: true, einLast4: "6789",
@@ -41,6 +41,10 @@ describe("a2p registration", () => {
   it("sole proprietors need no EIN", () => {
     const d = draftFromStored({ ...full, entityType: "sole_proprietor", einSet: false, einDocument: null });
     expect(checkCompleteness(d, { hasNumber: true }).complete).toBe(true);
+  });
+  it("derives the customer track from that customer's entity selection", () => {
+    expect(a2pTrackFor("sole_proprietor")).toBe("sole_proprietor");
+    expect(a2pTrackFor("llc")).toBe("standard");
   });
   it("summarises empty state honestly", () => {
     expect(a2pSummary(null, false).label).toBe("0 of 3 setup steps done");

@@ -61,3 +61,37 @@ export async function POST(
 
   return NextResponse.json({ ok: true, einDocument });
 }
+
+/** Remove the private EIN letter and clear its registration marker. */
+export async function DELETE(
+  request: Request,
+  ctx: { params: Promise<{ id: string }> },
+) {
+  const { id: subAccountId } = await ctx.params;
+  const access = await requireSubAccountAdmin(request, subAccountId);
+  if (access instanceof NextResponse) return access;
+
+  const ref = getAdminDb().doc(`subAccounts/${subAccountId}`);
+  const snap = await ref.get();
+  if (!snap.exists) return NextResponse.json({ error: "Workspace not found." }, { status: 404 });
+  const registration = snap.get("a2pRegistration") as { einDocument?: { path?: unknown } | null } | undefined;
+  const path = registration?.einDocument?.path;
+
+  if (typeof path === "string" && path.startsWith(`a2p/${subAccountId}/`)) {
+    const bucketName = process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET;
+    if (!bucketName) {
+      return NextResponse.json({ error: "File storage isn't set up on this deployment yet." }, { status: 503 });
+    }
+    try {
+      await getStorage().bucket(bucketName).file(path).delete({ ignoreNotFound: true });
+    } catch {
+      return NextResponse.json({ error: "The stored EIN letter could not be deleted. Try again." }, { status: 502 });
+    }
+  }
+
+  await ref.update({
+    "a2pRegistration.einDocument": null,
+    updatedAt: FieldValue.serverTimestamp(),
+  });
+  return NextResponse.json({ ok: true });
+}

@@ -11,6 +11,7 @@ import {
   validateCredentials,
 } from "@/lib/comms/twilio-config";
 import type { TwilioConfig } from "@/types";
+import { createHash } from "node:crypto";
 
 /**
  * Manage the per-sub-account Twilio config.
@@ -50,6 +51,10 @@ function normalisePhone(s: string): string {
   let cleaned = s.trim().replace(/[\s\-()]/g, "");
   if (cleaned.startsWith("00")) cleaned = "+" + cleaned.slice(2);
   return cleaned;
+}
+
+function numberClaimId(phone: string): string {
+  return createHash("sha256").update(phone).digest("hex");
 }
 
 export async function POST(
@@ -154,15 +159,52 @@ export async function POST(
   // doc only gets the public `authTokenSet` marker. The explicit delete
   // clears any legacy inline copy (set+merge deep-merges maps).
   await writeTwilioSecrets(subAccountId, { authToken });
-  await getAdminDb()
-    .doc(`subAccounts/${subAccountId}`)
-    .set(
-      {
+  const db = getAdminDb();
+  const workspaceRef = db.doc(`subAccounts/${subAccountId}`);
+  const claimRef = db.doc(`twilioNumberClaims/${numberClaimId(fromNumber)}`);
+  try {
+    await db.runTransaction(async (tx) => {
+      const [claim, current, matches] = await Promise.all([
+        tx.get(claimRef),
+        tx.get(workspaceRef),
+        tx.get(
+          db.collection("subAccounts")
+            .where("twilioConfig.fromNumber", "==", fromNumber)
+            .where("twilioConfig.enabled", "==", true),
+        ),
+      ]);
+      const owner = claim.data()?.subAccountId;
+      if (owner && owner !== subAccountId) {
+        throw new Error("TWILIO_NUMBER_ALREADY_CLAIMED");
+      }
+      if (matches.docs.some((doc) => doc.id !== subAccountId)) {
+        throw new Error("TWILIO_NUMBER_ALREADY_CONFIGURED");
+      }
+
+      const agencyId = current.get("agencyId");
+      const old = (current.data() as { twilioConfig?: TwilioConfig } | undefined)?.twilioConfig;
+      if (old?.enabled && old.fromNumber && old.fromNumber !== fromNumber) {
+        tx.delete(db.doc(`twilioNumberClaims/${numberClaimId(old.fromNumber)}`));
+      }
+      tx.set(claimRef, {
+        subAccountId,
+        ...(typeof agencyId === "string" ? { agencyId } : {}),
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      tx.set(workspaceRef, {
         twilioConfig: { ...cfg, authToken: FieldValue.delete() },
         updatedAt: FieldValue.serverTimestamp(),
-      },
-      { merge: true },
-    );
+      }, { merge: true });
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("TWILIO_NUMBER_ALREADY_")) {
+      return NextResponse.json(
+        { error: "That Twilio number is already connected to another workspace. Each workspace must use its own number." },
+        { status: 409 },
+      );
+    }
+    throw error;
+  }
 
   invalidateSubAccountTwilioCache(subAccountId);
 
@@ -187,12 +229,21 @@ export async function DELETE(
   // back on is a one-click affair from the settings UI. Use update() so the
   // dot-notation key is a nested field path; set({merge:true}) would take
   // "twilioConfig.enabled" literally and never flip the real nested field.
-  await getAdminDb()
-    .doc(`subAccounts/${subAccountId}`)
-    .update({
+  const db = getAdminDb();
+  const workspaceRef = db.doc(`subAccounts/${subAccountId}`);
+  await db.runTransaction(async (tx) => {
+    const current = await tx.get(workspaceRef);
+    const config = (current.data() as { twilioConfig?: TwilioConfig } | undefined)?.twilioConfig;
+    if (config?.fromNumber) {
+      const claimRef = db.doc(`twilioNumberClaims/${numberClaimId(config.fromNumber)}`);
+      const claim = await tx.get(claimRef);
+      if (claim.data()?.subAccountId === subAccountId) tx.delete(claimRef);
+    }
+    tx.update(workspaceRef, {
       "twilioConfig.enabled": false,
       updatedAt: FieldValue.serverTimestamp(),
     });
+  });
 
   invalidateSubAccountTwilioCache(subAccountId);
   return NextResponse.json({ ok: true });

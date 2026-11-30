@@ -1,10 +1,8 @@
 import { WorkflowBuilderLoader } from "@/components/workflows/workflow-builder-loader";
 import type { BuilderReadiness } from "@/components/workflows/workflow-builder";
 import { getAdminDb } from "@/lib/firebase/admin";
-import { agencyAllowsSharedSms } from "@/lib/agency/policy";
 import { emailIsConfigured, tenantFrom } from "@/lib/comms/resend";
 import {
-  smsIsConfigured,
   subAccountTwilioIsConfigured,
   subAccountWhatsappIsConfigured,
 } from "@/lib/comms/twilio";
@@ -42,12 +40,8 @@ export default async function WorkflowBuilderPage({
   const sub = snap.data() as SubAccountDoc | undefined;
   const tc = sub?.twilioConfig ?? null;
 
-  // Each tier evaluated separately so the builder can show a green/red
-  // breakdown on the node, not just the final OR/AND. The shared "agency" SMS
-  // tier only counts when the env creds exist AND the agency permits sub-
-  // accounts to use the shared sender.
+  // Customer SMS readiness only considers this workspace's own sender.
   const smsSub = subAccountTwilioIsConfigured(tc);
-  const smsAgency = smsIsConfigured() && (await agencyAllowsSharedSms(sub?.agencyId));
   const emailSub = tenantFrom(sub) !== undefined;
   const emailAgency = emailIsConfigured();
   const whatsappGate = sub?.whatsappEnabledByAgency === true;
@@ -57,11 +51,10 @@ export default async function WorkflowBuilderPage({
   const readiness: BuilderReadiness = {
     schedulerReady: qstashIsConfigured(),
     emailReady: emailAgency,
-    smsReady: smsSub || smsAgency,
+    smsReady: smsSub,
     whatsappReady: whatsappGate && whatsappSender && whatsappTemplate,
     detail: {
       smsSub,
-      smsAgency,
       emailSub,
       emailAgency,
       whatsappGate,

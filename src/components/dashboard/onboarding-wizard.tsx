@@ -555,13 +555,10 @@ function StepConnect({
       <TeachingNote>
         Already using GoHighLevel, Follow Up Boss, kvCORE, or another CRM?
         Export your contacts as a CSV and upload here. The importer handles
-        duplicate detection automatically. Connecting your phone number is what
-        powers AI SMS responses — your agent can start answering leads the
-        moment you flip the switch. One thing carriers require before texts
-        deliver reliably: A2P 10DLC registration. It&apos;s a self-service form
-        — business details, sample messages, submission tracking — sitting right
-        below your Twilio setup in SMS Settings. Do it as soon as your number is
-        connected; carrier review can take several days.
+        duplicate detection automatically. SMS is optional. AgentStack-managed
+        texting setup is not live yet; connecting a phone alone does not submit
+        or approve A2P registration. Each realtor workspace registers under its
+        own business identity when submission becomes available.
       </TeachingNote>
     </StepShell>
   );

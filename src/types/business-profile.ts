@@ -86,6 +86,8 @@ export interface BusinessDocument {
 
 export interface BusinessProfileContent {
   // 1. Agent profile
+  /** Legal entity or sole proprietor name used for carrier registrations. */
+  businessLegalName: string;
   agentName: string;
   title: string; // e.g. "Realtor®", "Broker Associate"
   brokerage: string;
@@ -169,6 +171,7 @@ export const DEFAULT_AGENTSTACK_LOGO_SHEET_URL =
   "https://agentstackcrm.app/icons/icon-512.png";
 
 export const EMPTY_BUSINESS_PROFILE: BusinessProfileContent = {
+  businessLegalName: "",
   agentName: "",
   title: "",
   brokerage: "",

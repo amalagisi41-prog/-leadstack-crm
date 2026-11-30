@@ -3,7 +3,6 @@ import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
 import {
   sendSmsForSubAccount,
-  smsIsConfigured,
   subAccountTwilioIsConfigured,
 } from "@/lib/comms/twilio";
 import { requireContactAccessible, requireUid } from "@/lib/comms/route-auth";
@@ -21,13 +20,8 @@ type Body = { contactId?: string; body?: string };
  *   - If the contact's sub-account has `twilioConfig.enabled === true`, the
  *     send uses the sub-account's dedicated Twilio creds AND writes a message
  *     row to contacts/{id}/messages so the chat thread renders.
- *   - Otherwise falls back to the env-var Twilio (existing shared-sender
- *     behavior). No message row is written in shared mode — the activity
- *     timeline still records `sms_sent` so nothing visibly regresses.
- *
- * The 503 fast-path here used to gate the whole route on env-var presence;
- * we now also accept dedicated-mode sub-accounts even when env vars are
- * absent, so a deployment can run dedicated-only.
+ * Every workspace must use its own Twilio account and number. AgentStack's
+ * platform credentials are never a customer-facing sender.
  */
 export async function POST(request: Request) {
   const auth = requireUid(request);
@@ -79,17 +73,15 @@ export async function POST(request: Request) {
 
   const dedicated = subAccountTwilioIsConfigured(subAccount?.twilioConfig);
 
-  // Gate: if neither dedicated nor shared mode is available, return 503.
-  // (Used to be just smsIsConfigured(); now we also accept dedicated-only.)
-  if (!dedicated && !smsIsConfigured()) {
+  if (!dedicated) {
     return NextResponse.json(
-      { error: "SMS is not configured on this deployment." },
+      { error: "This workspace does not have its own Twilio number connected yet. Complete texting setup or connect your own Twilio account under Settings → SMS." },
       { status: 503 },
     );
   }
 
   let sid: string;
-  let mode: "shared" | "dedicated";
+  let mode: "dedicated";
   let fromNumber: string;
   try {
     const result = await sendSmsForSubAccount({

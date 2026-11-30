@@ -417,122 +417,12 @@ async function checkDedicatedTwilioTokens(): Promise<SubCheck> {
 }
 
 // ---------------------------------------------------------------------------
-// Twilio (SMS) — creds + inbound webhook URL on the from-number
+// Twilio (SMS) — workspace-owned account credentials only
 
 async function checkTwilio(): Promise<IntegrationHealth> {
-  const keys = [
-    "TWILIO_ACCOUNT_SID",
-    "TWILIO_AUTH_TOKEN",
-    "TWILIO_FROM_NUMBER",
-  ];
-  const presence = envPresent(...keys);
-  const subChecks: SubCheck[] = keys.map((k) => ({
-    label: k,
-    status: process.env[k]?.trim() ? "ok" : "missing",
-  }));
-
-  if (presence.ok) {
-    const sid = process.env.TWILIO_ACCOUNT_SID!;
-    const token = process.env.TWILIO_AUTH_TOKEN!;
-    const fromNumber = process.env.TWILIO_FROM_NUMBER!;
-    const auth = Buffer.from(`${sid}:${token}`).toString("base64");
-
-    const ping = await withTimeout(async () => {
-      const ctrl = new AbortController();
-      const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
-      try {
-        const r = await fetch(
-          `https://api.twilio.com/2010-04-01/Accounts/${sid}.json`,
-          {
-            headers: { Authorization: `Basic ${auth}` },
-            signal: ctrl.signal,
-          }
-        );
-        if (!r.ok) {
-          throw new Error(`Twilio /Accounts returned ${r.status}`);
-        }
-        return true;
-      } finally {
-        clearTimeout(t);
-      }
-    }, "Twilio ping");
-
-    if (ping.error) {
-      subChecks.push({
-        label: "Credentials valid",
-        status: "error",
-        detail: ping.error,
-      });
-    } else {
-      subChecks.push({ label: "Credentials valid", status: "ok" });
-
-      // Inbound webhook URL probe — fetch the from-number's config and
-      // confirm sms_url points at /api/webhooks/twilio/inbound under our
-      // public URL.
-      const webhookProbe = await withTimeout(async () => {
-        const ctrl = new AbortController();
-        const t = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
-        try {
-          const r = await fetch(
-            `https://api.twilio.com/2010-04-01/Accounts/${sid}/IncomingPhoneNumbers.json?PhoneNumber=${encodeURIComponent(fromNumber)}`,
-            {
-              headers: { Authorization: `Basic ${auth}` },
-              signal: ctrl.signal,
-            }
-          );
-          if (!r.ok) {
-            throw new Error(`Twilio IncomingPhoneNumbers returned ${r.status}`);
-          }
-          const body = (await r.json()) as {
-            incoming_phone_numbers?: { sms_url?: string }[];
-          };
-          return body.incoming_phone_numbers?.[0]?.sms_url ?? "";
-        } finally {
-          clearTimeout(t);
-        }
-      }, "Twilio inbound webhook probe");
-
-      if (webhookProbe.error) {
-        subChecks.push({
-          label: "Inbound webhook URL",
-          status: "error",
-          detail: webhookProbe.error,
-        });
-      } else {
-        const expectedSuffix = "/api/webhooks/twilio/inbound";
-        const expected = `${(process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "")}${expectedSuffix}`;
-        const actual = webhookProbe.result?.trim() ?? "";
-        if (!actual) {
-          subChecks.push({
-            label: "Inbound webhook URL",
-            status: "missing",
-            detail:
-              "No 'A MESSAGE COMES IN' webhook configured on the from-number. STOP/START opt-out won't work until set.",
-          });
-        } else if (actual === expected) {
-          subChecks.push({ label: "Inbound webhook URL", status: "ok" });
-        } else {
-          subChecks.push({
-            label: "Inbound webhook URL",
-            status: "partial",
-            detail: `Twilio is POSTing to ${actual} — expected ${expected}.`,
-          });
-        }
-      }
-    }
-  } else {
-    subChecks.push({
-      label: "Live API ping",
-      status: "skipped",
-      detail: "Skipped — env vars missing.",
-    });
-  }
-
-  // Dedicated numbers run off each workspace's OWN Twilio creds, whose auth
-  // token lives in the server-only secrets store. Verify that every enabled
-  // workspace's token is readable there and still accepted by Twilio —
-  // direct evidence that the move to the secrets store works end to end.
-  subChecks.push(await checkDedicatedTwilioTokens());
+  // The platform's provisioner credentials are deliberately not treated as a
+  // customer sender. Validate only per-workspace credentials stored server-side.
+  const subChecks = [await checkDedicatedTwilioTokens()];
 
   const status = rollup(subChecks);
   return {

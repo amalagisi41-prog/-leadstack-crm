@@ -36,7 +36,7 @@ export function commsFlowStepIds(answers: Record<string, string>): CommsFlowStep
     ids.push("no-twilio");
     const fallback = answers["no-twilio"];
     if (!fallback) return ids;
-    if (fallback === "later") return [...ids, "later"];
+    if (fallback === "later" || fallback === "managed") return [...ids, "later"];
     route = fallback;
   }
 

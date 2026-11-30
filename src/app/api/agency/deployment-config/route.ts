@@ -3,7 +3,6 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { metaAppConfigured } from "@/lib/comms/meta";
 import { emailIsConfigured } from "@/lib/comms/resend";
-import { smsIsConfigured } from "@/lib/comms/twilio";
 
 /**
  * Reports which OPTIONAL deployment-level integrations have their env vars
@@ -26,9 +25,5 @@ export async function GET(request: Request) {
     // RESEND_API_KEY + EMAIL_FROM present — required by the workflow Send email
     // + Internal notification steps. Lets the builder flag steps that can't run.
     emailConfigured: emailIsConfigured(),
-    // Shared-mode Twilio env present. A sub-account can ALSO send via its own
-    // dedicated Twilio (checked client-side from twilioConfig), so the builder
-    // ORs this with the per-sub-account config.
-    smsConfigured: smsIsConfigured(),
   });
 }

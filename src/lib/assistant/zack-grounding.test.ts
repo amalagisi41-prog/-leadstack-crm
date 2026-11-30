@@ -42,7 +42,8 @@ describe("Zack product guide", () => {
     }
   });
   it("states texting and A2P reality", () => {
-    expect(ZACK_PRODUCT_KB).toMatch(/NO shared AgentStack texting number/);
+    expect(ZACK_PRODUCT_KB).toMatch(/AgentStack is the texting ISV/);
+    expect(ZACK_PRODUCT_KB).toMatch(/never use the platform root as a sender/);
     expect(ZACK_PRODUCT_KB).toMatch(/does NOT submit to carriers/);
     expect(ZACK_PRODUCT_KB).toMatch(/Connecting SMS does NOT register/);
   });

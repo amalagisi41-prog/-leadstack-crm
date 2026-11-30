@@ -15,24 +15,12 @@ import type { Contact } from "@/types/contacts";
 export const dynamic = "force-dynamic";
 
 /**
- * Twilio inbound SMS webhook. One URL serves both modes:
- *
- *   - Shared mode (legacy): the inbound number matches the env var
- *     TWILIO_FROM_NUMBER. Signature is validated against TWILIO_AUTH_TOKEN.
- *     Behavior is the original v1 — STOP/START handling only, no message
- *     storage.
- *
- *   - Dedicated mode (opt-in): the inbound number matches a sub-account's
+ * Twilio inbound SMS webhook. The inbound number matches a sub-account's
  *     `twilioConfig.fromNumber` AND that sub-account has
  *     `twilioConfig.enabled === true`. Signature is validated against that
  *     sub-account's authToken. STOP/START still flips `smsOptedOut` AND
  *     every inbound message gets persisted to
  *     `contacts/{contactId}/messages` so the chat thread renders.
- *
- * Resolution order: dedicated wins. If the same number is somehow
- * configured both as a sub-account dedicated number AND in the env var
- * (misconfiguration), the dedicated path runs because the lookup happens
- * first.
  *
  * Always returns 200 + empty TwiML so Twilio doesn't retry. Dropped
  * messages are logged but not reported back to Twilio.
@@ -66,7 +54,7 @@ function normalisePhone(s: string): string {
 }
 
 interface ResolvedRoute {
-  mode: "shared" | "dedicated";
+  mode: "dedicated";
   authToken: string;
   /** Only populated for dedicated mode. Scopes contact lookups to this sub-account. */
   subAccountId: string | null;
@@ -89,8 +77,12 @@ async function resolveRoute(
     .collection("subAccounts")
     .where("twilioConfig.fromNumber", "==", normalisedTo)
     .where("twilioConfig.enabled", "==", true)
-    .limit(1)
+    .limit(2)
     .get();
+  if (dedicated.size > 1) {
+    console.error(`[twilio/inbound] refusing ambiguous number route for ${normalisedTo}`);
+    return null;
+  }
   if (!dedicated.empty) {
     const sa = dedicated.docs[0].data() as SubAccountDoc;
     const cfg = await hydrateTwilioConfig(dedicated.docs[0].id, sa.twilioConfig);
@@ -102,20 +94,6 @@ async function resolveRoute(
         agencyId: sa.agencyId,
       };
     }
-  }
-
-  // Shared fallback — env var match.
-  const envFrom = process.env.TWILIO_FROM_NUMBER
-    ? normalisePhone(process.env.TWILIO_FROM_NUMBER)
-    : null;
-  const envToken = process.env.TWILIO_AUTH_TOKEN ?? null;
-  if (envFrom && envToken && envFrom === normalisedTo) {
-    return {
-      mode: "shared",
-      authToken: envToken,
-      subAccountId: null,
-      agencyId: null,
-    };
   }
 
   return null;
