@@ -707,10 +707,10 @@ code .</code></pre>
     <div class="card" style="border-left: 3px solid var(--accent-light);">
       <h3>Why Resend + Twilio?</h3>
       <p style="color: var(--text-muted); margin-bottom: 0.75rem;">
-        AgentStack lets users send <strong>email</strong> and <strong>SMS</strong> to their contacts directly from a contact profile &mdash; a core part of any CRM. It uses the <strong>shared-sender</strong> model: you (the operator of AgentStack) own one Resend account and one Twilio account, and every user of your CRM sends through them. The cost of each email or SMS is baked into the plan price your users pay; they never have to set up their own comms providers.
+        AgentStack is the software provider (ISV); each realtor workspace is a separate customer. Email and SMS must use customer-specific identity and sender configuration. AgentStack's platform Twilio account is for provisioning only and is never a shared customer sender. Managed per-workspace Twilio provisioning is not live yet; SMS remains unavailable until the workspace has its own sender.
       </p>
       <p style="color: var(--text-muted);">
-        When a user clicks <strong>Send email</strong> on a contact, AgentStack sends the message from your verified domain with the user's own email address on the <code>Reply-To:</code> header &mdash; so when the recipient hits reply, the reply goes straight to the user's inbox, bypassing AgentStack entirely. SMS works the same way through Twilio, sent from your Twilio phone number.
+        Customer email configuration remains separate from SMS. Customer-facing SMS must originate from that workspace's own Twilio subaccount and number; never route it through the platform root account or a number shared with another workspace.
       </p>
     </div>
 
@@ -747,28 +747,25 @@ code .</code></pre>
     <div class="card">
       <h3>Twilio (SMS) <span class="badge badge-guided">guided</span></h3>
       <p style="color: var(--text-muted); margin-bottom: 0.75rem;">
-        <a href="https://www.twilio.com" target="_blank">Twilio</a> is the industry-standard SMS API. Trial accounts come with a free phone number + credits, which is plenty for local development and testing.
+        <a href="https://www.twilio.com" target="_blank">Twilio</a> provides the phone infrastructure for texting. AgentStack uses a separate Twilio subaccount per realtor workspace; its platform account is not a customer sender.
       </p>
       <ol class="steps">
-        <li>Go to <a href="https://console.twilio.com" target="_blank">console.twilio.com</a> and sign up</li>
-        <li>From the dashboard, copy the <strong>Account SID</strong> and <strong>Auth Token</strong> and paste them to Claude Code</li>
-        <li>Go to <strong>Phone Numbers</strong> &gt; <strong>Manage</strong> &gt; <strong>Active Numbers</strong>. Copy your trial or purchased number in <strong>E.164 format</strong> (<code>+15551234567</code>) and paste it to Claude Code</li>
+        <li>Most realtor customers do not need to create or manage a Twilio account. AgentStack-managed provisioning is not live yet.</li>
+        <li>For the temporary advanced BYO path, connect an account and number you own in the workspace's <strong>Settings &gt; SMS</strong> form. Never paste credentials into chat, source code, or this setup guide.</li>
       </ol>
       <table class="config-table">
-        <thead><tr><th>Value</th><th>Env Variable</th></tr></thead>
+        <thead><tr><th>Value</th><th>Where it belongs</th></tr></thead>
         <tbody>
-          <tr><td>Account SID</td><td><code>TWILIO_ACCOUNT_SID</code></td></tr>
-          <tr><td>Auth Token</td><td><code>TWILIO_AUTH_TOKEN</code></td></tr>
-          <tr><td>Phone number (E.164)</td><td><code>TWILIO_FROM_NUMBER</code></td></tr>
+          <tr><td>Your Twilio account details and sender</td><td>Secure workspace Settings &gt; SMS form only (advanced BYO)</td></tr>
         </tbody>
       </table>
       <div class="callout callout-warning">
         <span class="callout-icon">&#9888;</span>
-        <div><strong>Trial account caveats:</strong> Twilio trial accounts can only send SMS to numbers you've verified under <strong>Phone Numbers &gt; Verified Caller IDs</strong>, and every message gets prepended with a "Sent from a Twilio trial account" banner. For real usage, upgrade and (in the US) register A2P 10DLC through the Twilio console.</div>
+        <div><strong>Customer account caveats:</strong> Customer-owned Twilio credentials are an advanced option. A customer workspace must use its own Twilio-hosted number; AgentStack's platform account is never used as a shared sender. US business texting also requires the customer business's own A2P registration.</div>
       </div>
       <div class="callout callout-tip">
         <span class="callout-icon">&#x1F4A1;</span>
-        <div><strong>SMS is optional.</strong> If any of the three Twilio vars are missing, <code>/api/comms/sms/send</code> returns a 503 and the Send SMS button fails with a clean error. The rest of AgentStack works normally.</div>
+        <div><strong>SMS is optional.</strong> SMS stays unavailable until this workspace has its own Twilio number configured. Platform Twilio environment credentials do not enable customer sends. The rest of AgentStack works normally.</div>
       </div>
     </div>
 
@@ -974,10 +971,7 @@ STRIPE_WEBHOOK_SECRET
 RESEND_API_KEY
 EMAIL_FROM
 
-# SMS (Twilio) — optional
-TWILIO_ACCOUNT_SID
-TWILIO_AUTH_TOKEN
-TWILIO_FROM_NUMBER
+# Twilio platform provisioning API credentials are not wired into this app yet.
 
 # Auth cookies
 COOKIE_SECRET_CURRENT
@@ -1221,13 +1215,13 @@ customer.subscription.deleted</code></pre>
     </details>
 
     <details>
-      <summary><code>SMS is not configured on this deployment</code> (503)</summary>
-      <div class="details-content">One of <code>TWILIO_ACCOUNT_SID</code>, <code>TWILIO_AUTH_TOKEN</code>, or <code>TWILIO_FROM_NUMBER</code> is missing. Add all three and restart the dev server.</div>
+      <summary><code>This workspace does not have its own Twilio number connected yet</code></summary>
+      <div class="details-content">Workspace texting never uses AgentStack's platform sender. Complete managed setup when it becomes available, or connect a Twilio account and number you own in Workspace Settings &gt; SMS.</div>
     </details>
 
     <details>
       <summary>Twilio "unverified number" error</summary>
-      <div class="details-content">Trial Twilio accounts can only SMS numbers you've verified in <a href="https://console.twilio.com/us1/develop/phone-numbers/manage/verified" target="_blank">Phone Numbers &gt; Verified Caller IDs</a>. Add the destination number there, or upgrade your Twilio account.</div>
+      <div class="details-content">If you use the advanced BYO path with a trial account, Twilio limits delivery to verified destination numbers. For production, use a paid account and complete the customer's applicable A2P registration.</div>
     </details>
 
     <details>

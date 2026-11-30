@@ -47,15 +47,6 @@ export interface AgencyDoc {
    */
   primaryDomain: string | null;
   /**
-   * Agency policy: may sub-accounts fall back to the SHARED (deployment-wide,
-   * env-var) Twilio sender for SMS? Default ON — `undefined`/`true` means
-   * allowed, so legacy agencies are unaffected. When explicitly `false`, the
-   * shared fallback is refused and a sub-account must configure its own
-   * dedicated Twilio number to send SMS. Enforced at the single send chokepoint
-   * (`getTwilioForSubAccount`) and reflected in the workflow builder readiness.
-   */
-  sharedSmsAllowed?: boolean;
-  /**
    * Per-step onboarding walkthrough video URLs, keyed by the step ids in
    * lib/onboarding/steps.ts (`contacts`, `sms`, `form`, `automation`,
    * `pipeline`, `ai`). The agency owner pastes these under Agency → Settings
@@ -721,9 +712,8 @@ export interface TwilioConfig {
    * Master toggle for the dedicated-SMS feature on this sub-account. When
    * true, outbound + inbound SMS use the credentials below and the contact
    * profile renders the Messages tab + chat thread. When false (or this
-   * whole config is null), the deployment falls back to the env-var
-   * Twilio (existing shared-sender behavior). Strictly additive — flipping
-   * this off restores the prior experience.
+   * config is null), workspace SMS sends fail closed until a customer-owned
+   * Twilio account and sender are configured.
    */
   enabled: boolean;
   accountSid: string;

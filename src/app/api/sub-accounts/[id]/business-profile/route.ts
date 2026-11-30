@@ -49,6 +49,7 @@ function isDirectoryProfileUrl(value: string): boolean {
 }
 
 const STRING_KEYS: (keyof BusinessProfileContent)[] = [
+  "businessLegalName",
   "agentName",
   "title",
   "brokerage",

@@ -29,7 +29,7 @@ describe("Agency Messaging section", () => {
 
   const config = (internal: boolean) => ({
     internal,
-    sms: { configured: false, fromNumber: null, accountSidMasked: internal ? "AC••••1234" : null, authTokenSet: internal ? false : null, sharedAllowed: true },
+    sms: { configured: false, fromNumber: null, accountSidMasked: null, authTokenSet: null },
     email: { configured: true, fromAddress: "notify@example.test", apiKeySet: internal ? true : null },
   });
 
@@ -38,17 +38,17 @@ describe("Agency Messaging section", () => {
     const { container } = render(<MessagingSection />);
     await screen.findByText("Text messaging");
     const text = container.textContent ?? "";
-    for (const term of ["environment variable", "redeploy", "TWILIO_", "RESEND_", "EMAIL_FROM", "Account SID", "API key", "Twilio", "Resend"]) {
+    for (const term of ["environment variable", "redeploy", "TWILIO_", "RESEND_", "EMAIL_FROM", "Account SID", "API key", "Internal"]) {
       expect(text).not.toContain(term);
     }
-    expect(text).toContain("connect its own phone number");
+    expect(text).toContain("connect their own Twilio number");
   });
 
   it("the operator sees the internal details, labelled Internal", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => config(true) })));
     const { container } = render(<MessagingSection />);
     await screen.findByText("Text messaging");
-    expect(container.textContent).toContain("redeploy");
     expect(container.textContent).toContain("Internal");
+    expect(container.textContent).toContain("Platform Twilio credentials are not used as a customer sender.");
   });
 });

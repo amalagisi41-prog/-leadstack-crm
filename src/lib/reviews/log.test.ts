@@ -54,13 +54,12 @@ const publish = vi.fn();
 vi.mock("@/lib/automations/qstash", () => ({ publishCallback: (...a: unknown[]) => publish(...a) }));
 
 const sendSms = vi.fn();
-let sharedSms = true;
+let workspaceTwilio = true;
 vi.mock("@/lib/comms/twilio", () => ({
   sendSmsForSubAccount: (...a: unknown[]) => sendSms(...a),
   sendWhatsappForSubAccount: vi.fn(),
   sendWhatsappTemplateForSubAccount: vi.fn(),
-  smsIsConfigured: () => sharedSms,
-  subAccountTwilioIsConfigured: () => false,
+  subAccountTwilioIsConfigured: () => workspaceTwilio,
   subAccountWhatsappIsConfigured: () => false,
 }));
 vi.mock("@/lib/server/conversations-service", () => ({ upsertConversationForMessage: vi.fn() }));
@@ -78,8 +77,8 @@ const req = () => store.get("reviewRequests/deal_d1") as Doc & { events: { messa
 
 beforeEach(() => {
   publish.mockReset().mockResolvedValue({ messageId: "m1" });
-  sendSms.mockReset().mockResolvedValue({ sid: "SM1", from: "+15550000000", mode: "shared" });
-  sharedSms = true;
+  sendSms.mockReset().mockResolvedValue({ sid: "SM1", from: "+15550000000", mode: "dedicated" });
+  workspaceTwilio = true;
 });
 
 describe("post-closing review automation", () => {
@@ -119,7 +118,7 @@ describe("post-closing review automation", () => {
 
   it("Live logs a send failure with its reason", async () => {
     seed({ ...LINK, automationMode: "live" });
-    sharedSms = false;
+    workspaceTwilio = false;
     await enqueueDealWonReviewRequest("d1");
     await runQueuedReviewRequest("deal_d1");
     expect(req().status).toBe("failed");
@@ -158,7 +157,7 @@ describe("manual send", () => {
 
   it("returns and logs a clear failure when the channel isn't configured", async () => {
     seed({ ...LINK });
-    sharedSms = false;
+    workspaceTwilio = false;
     const r = await maybeSendReviewRequest({ subAccountId: "sa1", agencyId: "ag1", contactId: "c1", trigger: "manual" });
     expect(r).toMatchObject({ sent: false, reason: "sms_not_configured" });
     expect(sendSms).not.toHaveBeenCalled();

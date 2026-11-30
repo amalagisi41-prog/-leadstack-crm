@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { toast } from "sonner";
 import { Loader2, Mail, MessageSquare, Radio } from "lucide-react";
 
 interface MessagingConfig {
@@ -13,45 +12,12 @@ interface MessagingConfig {
     fromNumber: string | null;
     accountSidMasked: string | null;
     authTokenSet: boolean | null;
-    sharedAllowed: boolean;
   };
   email: {
     configured: boolean;
     fromAddress: string | null;
     apiKeySet: boolean | null;
   };
-}
-
-/** Minimal accessible on/off switch (no UI primitive exists in the kit). */
-function Toggle({
-  checked,
-  disabled,
-  onChange,
-}: {
-  checked: boolean;
-  disabled?: boolean;
-  onChange: (next: boolean) => void;
-}) {
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className={
-        "relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors disabled:opacity-50 " +
-        (checked ? "bg-emerald-500" : "bg-muted-foreground/30")
-      }
-    >
-      <span
-        className={
-          "inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform " +
-          (checked ? "translate-x-4" : "translate-x-0.5")
-        }
-      />
-    </button>
-  );
 }
 
 /** A green/red status pill. */
@@ -90,36 +56,6 @@ export function MessagingSection() {
   const [config, setConfig] = useState<MessagingConfig | null>(null);
   const [error, setError] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [savingPolicy, setSavingPolicy] = useState(false);
-
-  async function setSharedSmsAllowed(next: boolean) {
-    if (!config) return;
-    const prev = config.sms.sharedAllowed;
-    // Optimistic flip; revert on failure.
-    setConfig({ ...config, sms: { ...config.sms, sharedAllowed: next } });
-    setSavingPolicy(true);
-    try {
-      const res = await fetch("/api/agency", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sharedSmsAllowed: next }),
-      });
-      const payload = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) throw new Error(payload.error ?? "Could not save.");
-      toast.success(
-        next
-          ? "Sub-accounts can use the shared SMS sender."
-          : "Shared SMS disabled — sub-accounts must use their own number.",
-      );
-    } catch (err) {
-      setConfig((c) =>
-        c ? { ...c, sms: { ...c.sms, sharedAllowed: prev } } : c,
-      );
-      toast.error(err instanceof Error ? err.message : "Could not save.");
-    } finally {
-      setSavingPolicy(false);
-    }
-  }
 
   useEffect(() => {
     let alive = true;
@@ -149,8 +85,8 @@ export function MessagingSection() {
         <div>
           <h2 className="text-sm font-semibold">Messaging</h2>
           <p className="text-xs text-muted-foreground">
-            The shared text and email senders your workspaces use until they
-            connect their own number or email address.
+            Email provider availability and workspace texting setup. Each
+            realtor workspace has its own Twilio sender.
           </p>
         </div>
       </div>
@@ -177,49 +113,13 @@ export function MessagingSection() {
                 label={config.sms.configured ? "Ready" : "Not available"}
               />
             </div>
-            <div className="divide-y">
-              <Field
-                label="Sends from"
-                value={config.sms.fromNumber ?? "—"}
-              />
-              {config.internal ? (
-                <>
-                  <Field
-                    label="Account SID (internal)"
-                    value={config.sms.accountSidMasked ?? "—"}
-                  />
-                  <Field
-                    label="Auth token (internal)"
-                    value={config.sms.authTokenSet ? "Set" : "Not set"}
-                  />
-                </>
-              ) : null}
-            </div>
             {!config.sms.configured ? (
               <p className="mt-2 text-[11px] text-muted-foreground">
-                No shared number is available. Each workspace can connect its
-                own phone number from its Connect page.
+                AgentStack-managed provisioning is not live yet. Workspaces
+                can connect their own Twilio number under Settings → SMS.
               </p>
             ) : null}
 
-            {/* Policy: may sub-accounts fall back to this shared sender? */}
-            <div className="mt-3 flex items-start justify-between gap-3 border-t pt-3">
-              <div>
-                <p className="text-xs font-medium">
-                  Let workspaces use this shared number
-                </p>
-                <p className="text-[11px] text-muted-foreground">
-                  On by default. Turn off to require every workspace to
-                  connect its own phone number — texts are paused until they
-                  do.
-                </p>
-              </div>
-              <Toggle
-                checked={config.sms.sharedAllowed}
-                disabled={savingPolicy}
-                onChange={setSharedSmsAllowed}
-              />
-            </div>
           </div>
 
           {/* Email — Resend */}
@@ -259,10 +159,8 @@ export function MessagingSection() {
               <span className="mr-1 rounded bg-slate-800 px-1 py-0.5 text-[9px] font-semibold tracking-wide text-white uppercase">
                 Internal
               </span>
-              To change these, update the environment variables
-              (<code>TWILIO_ACCOUNT_SID</code>, <code>TWILIO_AUTH_TOKEN</code>,{" "}
-              <code>TWILIO_FROM_NUMBER</code>, <code>RESEND_API_KEY</code>,{" "}
-              <code>EMAIL_FROM</code>) in your hosting provider and redeploy.
+              Platform Twilio credentials are not used as a customer sender.
+              Email deployment settings are maintained by the operator.
               Live checks are on{" "}
               <Link href="/agency" className="underline underline-offset-2">
                 Agency → Internal

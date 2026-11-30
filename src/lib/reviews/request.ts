@@ -6,7 +6,6 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import {
   sendSmsForSubAccount,
   sendWhatsappForSubAccount,
-  smsIsConfigured,
   subAccountTwilioIsConfigured,
   subAccountWhatsappIsConfigured,
   sendWhatsappTemplateForSubAccount,
@@ -227,7 +226,7 @@ export async function attemptReviewSend(
       writeRow = true;
     } else {
       const dedicated = subAccountTwilioIsConfigured(subAccount.twilioConfig);
-      if (!dedicated && !smsIsConfigured()) {
+      if (!dedicated) {
         return { sent: false, reason: "sms_not_configured" };
       }
       if (input.dryRun) return dry();
@@ -243,7 +242,7 @@ export async function attemptReviewSend(
       });
       sid = res.sid;
       fromNumber = res.from;
-      // Thread row only in dedicated mode (shared-sender writes no thread).
+      // Customer workspace sends are dedicated-only; persist the thread row.
       writeRow = res.mode === "dedicated";
     }
 

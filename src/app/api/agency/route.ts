@@ -4,7 +4,6 @@ import { isExampleValue } from "@/lib/forms/example-values";
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase/admin";
-import { invalidateAgencyPolicyCache } from "@/lib/agency/policy";
 import {
   ONBOARDING_STEP_IDS,
   type OnboardingStepId,
@@ -31,7 +30,6 @@ interface PatchBody {
   logoUrl?: string | null;
   supportEmail?: string | null;
   primaryDomain?: string | null;
-  sharedSmsAllowed?: boolean;
   onboardingVideos?: Record<string, unknown> | null;
 }
 
@@ -174,16 +172,6 @@ export async function PATCH(request: Request) {
     }
   }
 
-  if (body.sharedSmsAllowed !== undefined) {
-    if (typeof body.sharedSmsAllowed !== "boolean") {
-      return NextResponse.json(
-        { error: "sharedSmsAllowed must be a boolean." },
-        { status: 400 },
-      );
-    }
-    update.sharedSmsAllowed = body.sharedSmsAllowed;
-  }
-
   if (body.onboardingVideos !== undefined) {
     if (body.onboardingVideos === null) {
       update.onboardingVideos = null;
@@ -226,12 +214,6 @@ export async function PATCH(request: Request) {
   }
 
   await getAdminDb().doc(`agencies/${access.agencyId}`).update(update);
-
-  // Drop the cached policy so send paths pick up the new value immediately on
-  // this instance (other serverless instances expire via the 60s TTL).
-  if (body.sharedSmsAllowed !== undefined) {
-    invalidateAgencyPolicyCache(access.agencyId);
-  }
 
   return NextResponse.json({ ok: true });
 }

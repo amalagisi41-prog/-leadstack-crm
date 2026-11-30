@@ -878,6 +878,14 @@ export function BusinessProfileForm() {
       {/* 1. Agent profile */}
       <Section title="1. About you" desc="Who you are and how leads reach you.">
         <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Business legal name" {...ai("businessLegalName")}>
+            <input
+              className={input}
+              value={content.businessLegalName}
+              onChange={(e) => set("businessLegalName", e.target.value)}
+              placeholder="Legal business name, or your full name as a sole proprietor"
+            />
+          </Field>
           <Field label="Your name" {...ai("agentName")}>
             <input
               className={input}

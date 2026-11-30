@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, Circle, FileUp, Loader2, Lock, Radio } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Circle, FileUp, Loader2, Lock, Radio, Trash2 } from "lucide-react";
 import { useSubAccount } from "@/context/sub-account-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -79,6 +79,8 @@ export function SubAccountA2pSection() {
   const [uploading, setUploading] = useState(false);
   const [checking, setChecking] = useState(false);
   const hydrated = useRef(false);
+  const businessLegalNameTouched = useRef(false);
+  const [blueprintLoaded, setBlueprintLoaded] = useState(false);
 
   // Hydrate once from the live doc; later snapshots mustn't wipe typing.
   useEffect(() => {
@@ -92,30 +94,29 @@ export function SubAccountA2pSection() {
   // Suggest a legal name from the Business Blueprint, never the short
   // workspace name (e.g. "Main") — that isn't anyone's legal name.
   useEffect(() => {
-    if (draft.businessLegalName && draft.businessLegalName !== subAccount?.name) return;
     let cancelled = false;
     fetch(`/api/sub-accounts/${subAccountId}/business-profile`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((data: { profile?: { brokerage?: string; agentName?: string; website?: string; email?: string; phone?: string } } | null) => {
+      .then((data: { profile?: { businessLegalName?: string; brokerage?: string; agentName?: string; website?: string; email?: string; phone?: string } } | null) => {
         const p = data?.profile;
-        if (cancelled || !p) return;
-        setDraft((d) => ({
-          ...d,
-          businessLegalName:
-            d.businessLegalName && d.businessLegalName !== subAccount?.name
-              ? d.businessLegalName
-              : p.brokerage || p.agentName || "",
-          websiteUrl: d.websiteUrl || p.website || "",
-          supportEmail: d.supportEmail || p.email || "",
-          supportPhone: d.supportPhone || p.phone || "",
-        }));
+        if (cancelled) return;
+        if (p) {
+          setDraft((d) => ({
+            ...d,
+            businessLegalName: !businessLegalNameTouched.current && p.businessLegalName?.trim()
+              ? p.businessLegalName.trim()
+              : d.businessLegalName,
+            websiteUrl: d.websiteUrl || p.website || "",
+            supportEmail: d.supportEmail || p.email || "",
+            supportPhone: d.supportPhone || p.phone || "",
+          }));
+        }
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => { if (!cancelled) setBlueprintLoaded(true); });
     return () => {
       cancelled = true;
     };
-    // Run once per workspace.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [subAccountId]);
 
   const hasNumber = !!subAccount?.twilioConfig?.enabled && !!subAccount?.twilioConfig?.fromNumber;
@@ -123,8 +124,10 @@ export function SubAccountA2pSection() {
   const gapFor = (id: string) => completeness.gaps.find((g) => g.step === id)?.missing ?? [];
   const track = a2pTrackFor(draft.entityType);
   const sampleCheck = checkSamples(draft.sampleMessages, draft.businessLegalName);
-  const set = <K extends keyof A2pDraft>(key: K, value: A2pDraft[K]) =>
+  const set = <K extends keyof A2pDraft>(key: K, value: A2pDraft[K]) => {
+    if (key === "businessLegalName") businessLegalNameTouched.current = true;
     setDraft((d) => ({ ...d, [key]: value }));
+  };
 
   async function save(nextStep?: number) {
     if (!isAdmin) return;
@@ -184,6 +187,22 @@ export function SubAccountA2pSection() {
     }
   }
 
+  async function removeEinLetter() {
+    if (!window.confirm("Delete the uploaded EIN letter? This removes the private file from storage.")) return;
+    setUploading(true);
+    try {
+      const res = await fetch(`/api/sub-accounts/${subAccountId}/a2p-registration/document`, { method: "DELETE" });
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      if (!res.ok) throw new Error(data.error ?? "Could not delete the file.");
+      set("einDocumentName", null);
+      toast.success("EIN letter removed.");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Could not delete the file.");
+    } finally {
+      setUploading(false);
+    }
+  }
+
   async function checkUrls() {
     setChecking(true);
     try {
@@ -216,7 +235,7 @@ export function SubAccountA2pSection() {
         <div>
           <h2 className="text-base font-semibold">Texting registration (A2P 10DLC)</h2>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            US carriers require every business that texts customers to register who is texting and why. Fill in each step; your progress saves as you go.
+            AgentStack is the software provider. Your real estate business is the texting customer and registers under its own legal identity. AgentStack&apos;s Trust Hub profile is separate and does not replace your registration. Your progress saves as you go.
           </p>
         </div>
       </header>
@@ -251,9 +270,9 @@ export function SubAccountA2pSection() {
             </p>
           ) : (
             <div className="rounded-lg border bg-background p-3 text-sm">
-              <p className="font-medium">No phone number yet.</p>
+              <p className="font-medium">No Twilio number is connected to this workspace yet.</p>
               <p className="mt-1 text-muted-foreground">
-                Buying a number inside AgentStack is coming in the next update. Until then you can connect your own Twilio number under{" "}
+                You do not need a Twilio account. AgentStack-managed provisioning is not live yet. For now, connect a number from your own Twilio account under{" "}
                 <Link href={`${saPath("/dashboard/settings")}?tab=messaging#sms`} className="text-primary underline underline-offset-2">Settings → SMS</Link>{" "}
                 (advanced). You can fill in the next steps now either way.
               </p>
@@ -265,8 +284,9 @@ export function SubAccountA2pSection() {
 
       {current === "business" && (
         <div className="space-y-5">
-          <Field id="a2p-legal" label="Business legal name" hint="Exactly as on your IRS records. A sole proprietor uses their own full name.">
-            <Input id="a2p-legal" value={draft.businessLegalName} onChange={(e) => set("businessLegalName", e.target.value)} />
+          {!blueprintLoaded ? <p className="text-sm text-muted-foreground">Loading the Business Blueprint…</p> : null}
+          <Field id="a2p-legal" label="Your business legal name" hint="This is your real estate business, not AgentStack. Enter it exactly as on your tax and business records; a sole proprietor uses their own legal name.">
+            <Input id="a2p-legal" value={draft.businessLegalName} disabled={!blueprintLoaded} onChange={(e) => set("businessLegalName", e.target.value)} />
           </Field>
           <Field id="a2p-entity" label="Business type">
             <select id="a2p-entity" className={SELECT} value={draft.entityType} onChange={(e) => set("entityType", e.target.value as A2pEntityType)}>
@@ -285,12 +305,30 @@ export function SubAccountA2pSection() {
                 <Input id="a2p-ein" inputMode="numeric" autoComplete="off" value={ein} onChange={(e) => setEin(e.target.value)} placeholder={draft.einSet ? maskEin(draft.einLast4) : "12-3456789"} />
               </Field>
               <Field id="a2p-doc" label="EIN letter (CP-575 or 147C)" hint={draft.einDocumentName ? `Uploaded: ${draft.einDocumentName}` : "PDF, PNG or JPEG up to 10 MB."}>
-                <label className="flex h-9 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm hover:bg-muted/40">
-                  {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileUp className="h-4 w-4" />}
-                  {draft.einDocumentName ? "Replace file" : "Upload file"}
-                  <input id="a2p-doc" type="file" accept="application/pdf,image/png,image/jpeg" className="sr-only" disabled={!isAdmin || uploading} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} />
-                </label>
+                <div className="flex flex-wrap gap-2">
+                  <label className="flex h-9 cursor-pointer items-center gap-2 rounded-lg border px-3 text-sm hover:bg-muted/40">
+                    {uploading ? <Loader2 className="h-4 w-4 animate-spin" /> : <FileUp className="h-4 w-4" />}
+                    {draft.einDocumentName ? "Replace file" : "Upload file"}
+                    <input id="a2p-doc" type="file" accept="application/pdf,image/png,image/jpeg" className="sr-only" disabled={!isAdmin || uploading} onChange={(e) => { if (e.target.files?.[0]) upload(e.target.files[0]); e.currentTarget.value = ""; }} />
+                  </label>
+                  {draft.einDocumentName ? (
+                    <Button type="button" variant="outline" size="sm" disabled={!isAdmin || uploading} onClick={removeEinLetter}>
+                      <Trash2 className="mr-1 h-4 w-4" /> Remove file
+                    </Button>
+                  ) : null}
+                </div>
               </Field>
+            </div>
+          ) : null}
+          {draft.entityType === "sole_proprietor" ? (
+            <div className="rounded-lg border bg-muted/40 p-3 text-sm">
+              <p className="font-medium">Draft path: Low-Volume Sole Proprietor</p>
+              <p className="mt-1 text-muted-foreground">This path is for your own identity when you do not have an EIN and is limited to one number per brand. Eligibility is not confirmed until the provider reviews your registration. AgentStack&apos;s ISV profile is separate.</p>
+            </div>
+          ) : draft.entityType ? (
+            <div className="rounded-lg border bg-muted/40 p-3 text-sm">
+              <p className="font-medium">Draft path: Standard business registration</p>
+              <p className="mt-1 text-muted-foreground">This path requires your business&apos;s own EIN. Eligibility is not confirmed until the provider reviews your registration. AgentStack&apos;s ISV profile is separate from your customer brand and campaign.</p>
             </div>
           ) : null}
           <fieldset className="grid gap-4 sm:grid-cols-2">

@@ -48,6 +48,9 @@ describe("socialFlowStepIds", () => {
       "has-instagram",
       "connect",
     ]);
+    expect(
+      commsFlowStepIds({ provider: "phone", "has-twilio": "no", "no-twilio": "managed" }),
+    ).toEqual(["provider", "has-twilio", "no-twilio", "later"]);
   });
 
   it("adds the Instagram switch step for a personal account", () => {

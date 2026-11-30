@@ -20,10 +20,10 @@ export const ONBOARDING_HELP_KB = `# Setting up your CRM — help topics
 - CSV-imported and manually-created contacts won't appear on the dashboard Leads map (only form-submitted contacts capture location).
 
 ## Connecting your phone number (SMS)
-- Go to dashboard Settings → SMS. Turn on the dedicated-Twilio toggle and paste your Twilio Account SID, Auth Token, and From Number (in +15551234567 format).
+- You do not need to create a Twilio account. AgentStack-managed per-workspace provisioning is not live yet. The temporary advanced path is dashboard Settings → SMS, where you can connect a Twilio account and number you own. Never use the AgentStack platform account as a workspace sender.
 - On save, the app auto-configures the inbound webhook on your Twilio number. If that fails (permissions), the settings page shows the webhook URL with a copy button so you can set it manually in the Twilio console under the number's "A MESSAGE COMES IN" setting.
 - Once connected: you can send/receive SMS from a contact's profile, the contact gets a Messages tab, and the AI agent can auto-reply to inbound texts.
-- Twilio trial accounts can only text phone numbers you've verified in Twilio, and prepend a trial banner. Upgrade for real use.
+- SMS is sent only from the connected workspace's own number. Connecting a number does not submit or approve that business's A2P registration.
 
 ## Building a lead capture form
 - Go to Lead Forms → create a form. Drag to reorder fields; pick from the field types; use "mapsTo" to map a field onto a standard contact field (name/email/phone).
@@ -43,12 +43,12 @@ export const ONBOARDING_HELP_KB = `# Setting up your CRM — help topics
 ## Activating your AI agent
 - Go to AI Agents → Overview. Your persona is pre-written for a CT realtor. Fill in your business name and save the profile.
 - Optional: paste your website URL and click "Refresh KB" so the bot can answer factual questions about your services (requires Firecrawl configured).
-- Then enable the agent per channel: Web Chat (embeddable widget), SMS (auto-replies on your Twilio number), and optionally WhatsApp / Voice.
+- Then enable the agent per channel: Web Chat (embeddable widget), SMS (auto-replies on the workspace's own Twilio number, once configured), and optionally WhatsApp / Voice.
 - If a channel toggle says "Set the persona first", your profile's system prompt is empty — save the Overview first.
 - The AI won't reply if the persona is empty, outside business hours, or if OPENROUTER_API_KEY isn't set on the deployment.
 
 ## Sending email
-- From a contact profile, click Email. Sends from the shared sender with your email on Reply-To, so replies come to your inbox.
+- From a contact profile, click Email. Sends from the configured email sender with your email on Reply-To where supported, so replies come to your inbox.
 - Requires RESEND_API_KEY + EMAIL_FROM configured. If the Email button send fails, Resend isn't configured or the from-domain isn't verified.
 
 ## Booking pages

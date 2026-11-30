@@ -7,8 +7,8 @@
  *
  * Phase 1–2 scope: collect a complete, carrier-shaped dataset and say exactly
  * what is missing. Real submission to Twilio's Trust Hub / A2P APIs is phase 4;
- * until then the status step says so plainly instead of offering a fake
- * "Mark submitted" button.
+ * until then the status step says so plainly instead of offering manual
+ * carrier-status controls.
  */
 
 export const A2P_STEPS = [
@@ -32,7 +32,7 @@ export const A2P_ENTITY_TYPES: { id: A2pEntityType; label: string; help: string 
   {
     id: "sole_proprietor",
     label: "Sole proprietor",
-    help: "You run the business in your own name, with no separate company. Registers on the Sole Proprietor track: one number, lower daily volume, no EIN needed.",
+    help: "For your own business when you have no EIN. Registers on the Low-Volume Sole Proprietor track using your identity: one number per brand and lower messaging volume. AgentStack's identity does not determine your track.",
   },
   {
     id: "llc",
@@ -56,7 +56,7 @@ export const A2P_ENTITY_TYPES: { id: A2pEntityType; label: string; help: string 
   },
 ];
 
-/** Sole proprietors go through the Sole Proprietor track (no EIN). */
+/** Track selection is based on the realtor customer's own legal business identity. */
 export type A2pTrack = "standard" | "sole_proprietor";
 export function a2pTrackFor(entity: A2pEntityType | "" | null | undefined): A2pTrack {
   return entity === "sole_proprietor" ? "sole_proprietor" : "standard";

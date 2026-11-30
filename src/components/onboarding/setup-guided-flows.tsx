@@ -293,12 +293,12 @@ export function CommunicationsGuidedSetup({ open, onOpenChange, subAccountId, su
         },
         "has-twilio": {
           id: "has-twilio",
-          title: "Do you already have a Twilio account?",
+          title: "How would you like to set up texting?",
           description:
-            "AgentStack texts through Twilio, a phone service. If you've never heard of it, the answer is probably no.",
+            "You do not need to create a Twilio account. AgentStack is building separate managed texting for each workspace. Connecting an existing Twilio account is an advanced option.",
           choices: [
-            { id: "yes", label: "Yes, I have Twilio and a phone number" },
-            { id: "no", label: "No, or I'm not sure" },
+            { id: "no", label: "Use AgentStack managed texting" },
+            { id: "yes", label: "Connect my existing Twilio account (advanced)" },
           ],
         },
         "twilio-form": {
@@ -309,13 +309,13 @@ export function CommunicationsGuidedSetup({ open, onOpenChange, subAccountId, su
         },
         "no-twilio": {
           id: "no-twilio",
-          title: "Start with email instead",
+          title: "Managed texting setup is not available yet",
           description:
-            "Texting needs a paid Twilio account, which takes some setup. Most agents connect email first and add texting later.",
+            "You never need to open a Twilio account for AgentStack. Managed provisioning is not live yet, so texting stays off for now. Continue with email or come back when managed setup is available.",
           choices: [
             { id: "google", label: "Connect Gmail", icon: Mail },
             { id: "outlook", label: "Connect Outlook", icon: Mail },
-            { id: "later", label: "I'll come back to this", icon: SkipForward },
+            { id: "managed", label: "I'll come back to texting", icon: SkipForward },
           ],
         },
         later: {

@@ -6,11 +6,9 @@ import { sendEmail, emailIsConfigured, tenantFrom } from "@/lib/comms/resend";
 import {
   sendSmsForSubAccount,
   sendWhatsappTemplateForSubAccount,
-  smsIsConfigured,
   subAccountTwilioIsConfigured,
   subAccountWhatsappIsConfigured,
 } from "@/lib/comms/twilio";
-import { agencyAllowsSharedSms } from "@/lib/agency/policy";
 import { resolveTemplateVariables } from "@/lib/comms/whatsapp/resolve-template-variables";
 import { createTaskServerSide } from "@/lib/server/tasks-service";
 import {
@@ -152,13 +150,8 @@ const execSendSms: NodeExecutor = async (ctx) => {
     return { result: { kind: "next" }, log: "skipped:opt_out" };
   const to = contact.phone;
   if (!to) return { result: { kind: "next" }, log: "skipped:no_phone" };
-  // Send via the sub-account's dedicated Twilio when configured, else the
-  // shared env creds — same resolution the contact-profile SMS uses. The shared
-  // fallback only counts when the agency still permits it.
-  const hasSms =
-    subAccountTwilioIsConfigured(ctx.subAccount?.twilioConfig) ||
-    (smsIsConfigured() &&
-      (await agencyAllowsSharedSms(ctx.subAccount?.agencyId)));
+  // Customer texts always use that workspace's own Twilio sender.
+  const hasSms = subAccountTwilioIsConfigured(ctx.subAccount?.twilioConfig);
   if (!hasSms) {
     return { result: { kind: "next" }, log: "error:sms_not_configured" };
   }

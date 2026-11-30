@@ -113,7 +113,6 @@ export interface ReadinessDetail {
   /** SMS via the sub-account's own dedicated Twilio. */
   smsSub: boolean;
   /** SMS via the shared deployment (agency) Twilio env vars. */
-  smsAgency: boolean;
   /** Email From the sub-account's own verified sending domain. */
   emailSub: boolean;
   /** Email via the shared deployment (agency) Resend sender. */
@@ -147,7 +146,6 @@ const ReadinessContext = createContext<BuilderReadiness>({
   whatsappReady: true,
   detail: {
     smsSub: false,
-    smsAgency: false,
     emailSub: false,
     emailAgency: false,
     whatsappGate: false,
@@ -581,12 +579,6 @@ function ReadinessChips({
         code: "SA",
         title:
           "Sub-account sender — this sub-account's own dedicated Twilio number is configured; SMS sends from it.",
-      });
-    if (detail.smsAgency)
-      badges.push({
-        code: "A",
-        title:
-          "Agency sender — the shared, deployment-wide Twilio sender is available to this sub-account.",
       });
   } else if (requirement === "email") {
     if (detail.emailSub)

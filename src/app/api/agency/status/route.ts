@@ -4,7 +4,6 @@ import { NextResponse } from "next/server";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase/admin";
 import { isDeploymentOperatorEmail } from "@/lib/auth/operator";
 import { emailIsConfigured } from "@/lib/comms/resend";
-import { smsIsConfigured } from "@/lib/comms/twilio";
 import { metaAppConfigured } from "@/lib/comms/meta";
 import { googleAccountClient } from "@/lib/google/account-connect";
 import { googleWorkspaceIsConfigured } from "@/lib/comms/google-workspace";
@@ -34,7 +33,6 @@ export async function GET(request: Request) {
   }
 
   const emailShared = emailIsConfigured();
-  const textingShared = smsIsConfigured();
   const googleConnectAvailable = googleAccountClient() !== null;
   const metaAvailable = metaAppConfigured();
 
@@ -49,7 +47,7 @@ export async function GET(request: Request) {
       subAccountName: sa.name ?? "Your workspace",
       emailWorks: emailShared || googleConnected,
       emailConnectAvailable: googleConnectAvailable,
-      textingWorks: textingShared || sa.twilioConfig?.enabled === true,
+      textingWorks: sa.twilioConfig?.enabled === true,
       socialOffered:
         metaAvailable && (sa.metaInboxEnabledByAgency === true || sa.socialPlannerEnabledByAgency === true),
       socialConnected: sa.metaConfig?.connected === true,
