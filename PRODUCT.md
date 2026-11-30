@@ -66,7 +66,23 @@ Subheadline:
 
 Primary CTA
 
-Use the current approved paid offer. The live Solo offer is: “Pay $99 today. Includes one bonus month; automatic renewal starts in two months at $99/month.” Do not say “Start Free” or imply a free tier unless one is explicitly approved as a separate pricing decision. Keep all offer copy consistent with the live pricing page.
+Until the launch gates below are met, use the current live Solo offer: “Pay $99 today. Includes one bonus month; automatic renewal starts in two months at $99/month.” Do not advertise a free trial before those gates are met. Once they are met, update homepage, /pricing, signup, and billing copy together in one implementation pass.
+
+PRICING DECISION — 14-DAY FREE TRIAL (approved Nov 30, 2026; launch gated)
+
+New signups will be offered a 14-day free trial of AgentStack Solo. This is the approved pricing decision anticipated by the offer rules above; after all launch gates are met, it supersedes the paid-entry-only offer.
+
+The trial is 14 days, not 10. A2P and Trust Hub approval can consume most of a 10-day window before a customer can send a first text, so the trial must not expire before the core texting experience can activate.
+
+Collect a payment card at signup. Charge the first $99 on day 14; the existing bonus-month structure applies after that charge, with automatic renewal two months later at $99/month. A customer who cancels in the billing portal before day 14 is charged nothing.
+
+The trial may launch only when all three gates are met:
+
+1. Stripe test-mode evidence covers a trial converting to a paid subscription.
+2. The fresh-account end-to-end smoke test passes.
+3. Twilio provisioning is live so a trial customer can activate texting within the trial window.
+
+Until all three gates are met, no page may advertise the trial and the live offer remains: “Pay $99 today. Includes one bonus month; automatic renewal starts in two months at $99/month.” When the gates are met, change homepage, /pricing, signup, and billing copy together in one implementation pass, and update this section with the launch date. This section records approved direction only; it does not change live copy, Stripe configuration, plans, subscriptions, or billing behavior.
 
 Secondary CTA
 
