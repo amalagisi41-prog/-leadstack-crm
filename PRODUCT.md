@@ -10,6 +10,24 @@ Do not simply redesign the UI. Reposition the entire product experience around s
 
 --------------------------------------------------------
 
+AGENTSTACK'S BUSINESS AND CUSTOMER MODEL
+
+AgentStack is the software company and independent software vendor (ISV), operating a package of services and tools for real estate professionals. Realtors, teams, and brokerages sign up as AgentStack customers, create workspaces, and onboard and customize the product to fit their businesses. The product supports a white-label customer experience: customers can apply their own business identity to the surfaces intended for their clients, while AgentStack remains the platform operator and provider.
+
+Keep these roles distinct throughout the product, documentation, integrations, and onboarding:
+
+• AgentStack is the platform provider and ISV.
+• A realtor, team, or brokerage using the product is an AgentStack customer.
+• Each customer workspace is a separate tenant; customer identity, configuration, data, integrations, and messaging registration belong to that customer.
+• White-label customization belongs to the customer workspace and its client-facing surfaces; it does not turn the customer into the operator of AgentStack's platform.
+• AgentStack's own company or operator identity must not be presented as a realtor customer's business identity or used in place of the customer's legal details, consent, or registrations.
+
+Customer-facing copy should speak to realtors signing up for and configuring AgentStack. Internal admin and platform setup should be clearly distinguished from customer onboarding. Guided setup should lead each customer through their choices and configuration, including messaging, and make the next action and any requirements clear. A platform-level provider profile does not replace a customer's business profile or any customer-level verification required by a connected provider.
+
+For communications and A2P registration, show only provider-backed statuses and current eligibility. Do not imply that a workspace's registration was submitted, approved, or rejected unless that state is confirmed by the provider. Keep each workspace's sender and registration isolated. The number-selection flow must explain the available paths, limits, and required customer confirmations without implying that AgentStack's own account or identity is the realtor's.
+
+--------------------------------------------------------
+
 CORE BRAND POSITION
 
 AgentStack is NOT a CRM.
