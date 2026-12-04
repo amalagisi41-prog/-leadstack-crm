@@ -46,6 +46,7 @@ import {
   ChevronRight,
   DollarSign,
   Star,
+  Mail,
 } from "lucide-react";
 import { getFirebaseDb } from "@/lib/firebase/client";
 import { signOutUser } from "@/lib/firebase/auth";
@@ -121,6 +122,7 @@ const NAV_GROUPS: NavGroup[] = [
       { href: "/broadcasts", label: "Broadcasts", icon: Send, enabled: true },
       { href: "/social", label: "Social Planner", icon: Share2, enabled: true },
       { href: "/marketing/ad-spend", label: "Ad Spend & Billing", icon: DollarSign, enabled: true },
+      { href: "/marketing/direct-mail", label: "Direct Mail", icon: Mail, enabled: true },
     ],
   },
   {
@@ -191,6 +193,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const [setupSubAccount, setSetupSubAccount] = useState<SubAccountDoc | null>(null);
   const [socialHidden, setSocialHidden] = useState(false);
   const [communityHidden, setCommunityHidden] = useState(false);
+  const [directMailGate, setDirectMailGate] = useState<boolean | null>(null);
 
   useEffect(() => {
     const linkSubIdLocal = activeSubId ?? memberships[0]?.subAccountId ?? null;
@@ -211,6 +214,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
         setWebsiteStudioGate(data?.websiteStudioEnabledByAgency === true);
         setSocialGate(data?.socialPlannerEnabledByAgency === true);
         setCommunityGate(data?.communityEnabledByAgency === true);
+        setDirectMailGate(data?.directMailEnabledByAgency === true);
         setBroadcastsHidden(data?.broadcastsHiddenWhenDisabled === true);
         setSocialHidden(data?.socialPlannerHiddenWhenDisabled === true);
         setCommunityHidden(data?.communityHiddenWhenDisabled === true);
@@ -398,6 +402,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
                 broadcastsHidden={broadcastsHidden}
                 socialHidden={socialHidden}
                 communityHidden={communityHidden}
+                directMailGate={directMailGate}
                 multiAccountMode={agency.multiAccountModeEnabled}
               />
             ))}
@@ -444,6 +449,7 @@ function NavGroupSection({
   broadcastsHidden,
   socialHidden,
   communityHidden,
+  directMailGate,
   multiAccountMode,
 }: {
   group: NavGroup;
@@ -460,6 +466,7 @@ function NavGroupSection({
   broadcastsHidden: boolean;
   socialHidden: boolean;
   communityHidden: boolean;
+  directMailGate: boolean | null;
   multiAccountMode: boolean;
 }) {
   // Auto-expand if any child route is active
@@ -524,7 +531,9 @@ function NavGroupSection({
               (item.href === "/social" && socialGate === false && socialHidden) ||
               (item.href === "/community" &&
                 communityGate === false &&
-                communityHidden);
+                communityHidden) ||
+              // Direct Mail is pilot-only: invisible unless turned on.
+              (item.href === "/marketing/direct-mail" && directMailGate !== true);
 
             if (gateHidden) return null;
 

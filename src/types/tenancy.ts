@@ -228,6 +228,18 @@ export interface SubAccountDoc {
    */
   socialPlannerEnabledByAgency?: boolean;
   /**
+   * Direct Mail add-on (fulfilled by Lob on the workspace's OWN Lob account).
+   * Agency-owner-only gate. PILOT-GATED: while Direct Mail is pilot-only the
+   * server also requires this sub-account to be on the deployment's pilot
+   * allowlist (`DIRECT_MAIL_PILOT_SUB_ACCOUNT_IDS`) — see
+   * `lib/direct-mail/gate.ts`. No tear-down on disable: campaigns, the
+   * ledger, the suppression list, and the Lob connection are preserved.
+   */
+  directMailEnabledByAgency?: boolean;
+  /** PUBLIC half of the workspace's Lob connection. Keys + webhook secrets
+   *  live in `subAccounts/{id}/secrets/lob`. */
+  directMailConfig?: import("./direct-mail").DirectMailConfig | null;
+  /**
    * Agency-controlled gate for the Community + Courses feature (Skool-style
    * groups: feed + classroom + gamification, with magic-link members served at
    * the public `/c/[saId]/...` surface). Only the agency owner can flip it

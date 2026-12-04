@@ -90,6 +90,19 @@ Show a video CTA only when its published video and destination are verified. Do 
 
 --------------------------------------------------------
 
+ADD-ON DECISION — DIRECT MAIL, FULFILLED BY LOB (approved Dec 3, 2026; in development, pilot-gated)
+
+Direct Mail is an approved add-on in development. Agents build postcard and letter campaigns from contacts already in their workspace; Lob prints, addresses, and mails them; QR scans and form responses come back to the workspace and feed source ROI.
+
+• Account model: every workspace connects its OWN Lob account (bring-your-own). AgentStack never sends customer mail through a platform Lob account, never resells Lob, and never passes Lob charges through its own billing. Lob bills the workspace directly; there is no markup. A single platform account is parked pending Lob's written authorization (Service-Specific Terms §4.3(I)–(J)).
+• Honesty: settings say "Fulfilled by Lob"; customer-facing campaign copy never presents AgentStack as the printer. Mail carries the workspace's own identity and return address, never AgentStack's.
+• Pricing: Lob publishes no pricing API. Cost reviews use an operator-maintained rate card copied from Lob's published prices (agency owner edits it without a deploy). No per-piece figure is hard-coded in app code, copy, or tests. Each send is itemized and needs explicit confirmation of the total; the ledger and any variance are shown on the campaign, never silently absorbed.
+• Status integrity: piece status comes from Lob webhooks only. Below Lob Enterprise there is no "mailed" event, so the timeline is submitted → rendered → in transit → delivered, or returned / failed with Lob's reason. No manual status controls; test-environment mock events are always labeled MOCK.
+• Claims rule: Direct Mail is pilot-only (Casey's Property Group). No public page may advertise Direct Mail until the pilot's test campaign, proof review, operator-approved live batch, and real scan attribution all verify. Until then no other workspace can enable it, and live pilot sends need the operator's approval of each exact total.
+• Its AgentStack add-on price is not set yet. It is not sold or billed through AgentStack until that price is approved; Lob's fulfillment charges are never billed through AgentStack in any case.
+
+--------------------------------------------------------
+
 REBUILD THE WEBSITE AROUND THE AGENTSTACK METHOD™
 
 Replace feature-first messaging with this six-step framework.

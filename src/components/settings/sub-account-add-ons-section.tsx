@@ -200,6 +200,24 @@ export function SubAccountAddOnsSection() {
             </li>
           );
         })}
+        {/* Direct Mail — pilot-only, shown only where the agency turned it
+            on. Not purchasable here: its AgentStack add-on price isn't set
+            yet, and mail itself is billed by Lob on the workspace's own Lob
+            account, never through this subscription. */}
+        {subAccount.directMailEnabledByAgency === true && (
+          <li className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/20 px-4 py-3">
+            <div className="min-w-0">
+              <p className="text-sm font-medium">Direct Mail</p>
+              <p className="text-xs text-muted-foreground">
+                Pilot · Fulfilled by Lob. Mail is billed by Lob on your own Lob account.
+              </p>
+            </div>
+            <span className="flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              Pilot access
+            </span>
+          </li>
+        )}
       </ul>
 
       {bundleMessage ? <p className="mt-3 text-xs text-muted-foreground">{bundleMessage}</p> : null}

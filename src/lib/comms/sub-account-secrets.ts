@@ -512,3 +512,39 @@ export async function loadA2pEin(subAccountId: string): Promise<string | null> {
   const ein = snap.data()?.ein;
   return typeof ein === "string" && ein ? ein : null;
 }
+
+// ---------------------------------------------------------------------------
+// Direct Mail — the workspace's OWN Lob account (bring-your-own)
+// ---------------------------------------------------------------------------
+
+export const LOB_SECRET = "lob";
+
+/**
+ * Lob Test + Live API keys and webhook signing secrets for a workspace.
+ * Stored server-only; the parent doc keeps just `directMailConfig`
+ * (`testKeyLast4`, `liveKeyLast4`, `*WebhookSecretSet`). Fields omitted from
+ * `patch` are left untouched, so saving a Live key never wipes the Test key.
+ */
+export async function writeLobSecrets(
+  subAccountId: string,
+  patch: Partial<import("@/types/direct-mail").LobSecrets>,
+): Promise<void> {
+  const payload: Record<string, unknown> = { updatedAt: FieldValue.serverTimestamp() };
+  for (const [k, v] of Object.entries(patch)) {
+    if (v !== undefined) payload[k] = v;
+  }
+  await secretRef(subAccountId, LOB_SECRET).set(payload, { merge: true });
+}
+
+export async function loadLobSecrets(
+  subAccountId: string,
+): Promise<import("@/types/direct-mail").LobSecrets> {
+  const d = (await secretRef(subAccountId, LOB_SECRET).get()).data() ?? {};
+  const str = (v: unknown) => (typeof v === "string" && v ? v : null);
+  return {
+    testApiKey: str(d.testApiKey),
+    liveApiKey: str(d.liveApiKey),
+    testWebhookSecret: str(d.testWebhookSecret),
+    liveWebhookSecret: str(d.liveWebhookSecret),
+  };
+}

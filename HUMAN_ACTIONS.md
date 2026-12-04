@@ -91,6 +91,16 @@ Full step-by-step for each is in CLAUDE.md's Onboarding Guide.
 | GitHub fine-grained PAT + org/team slugs | Post-payment automatic repo-access invite on `/thank-you` | You're inviting buyers to the repo manually |
 | cloudflared or ngrok | Local testing of anything QStash-driven (automations, website builds, the morning brief/digest, KB ingestion) | You're not testing those flows on localhost |
 
+### Direct Mail pilot (Lob) — operator steps
+
+- **Rate card:** copy Lob's current published prices (per-piece by tier, monthly/annual mailing caps, US address-verification allowance + overage) into the Direct Mail rate card (`PUT /api/agency/direct-mail/rate-card`, agency owner). Re-copy whenever Lob changes its pricing page. No price ships in code.
+- **Pilot allowlist:** set `DIRECT_MAIL_PILOT_SUB_ACCOUNT_IDS` to the pilot workspace's sub-account id, redeploy, then tick **Direct Mail (pilot)** in that sub-account's Manage dialog.
+- **The pilot workspace itself** creates its own Lob account, pastes its Test (and later Live) keys in Settings → Direct Mail, creates one webhook per environment in its Lob dashboard pointing at the URL shown there, and pastes each webhook's signing secret.
+- **Live sends during the pilot** need your approval of each exact total (the Approve button on the review step, agency owner only).
+- **Add-on price:** Direct Mail is not sold through AgentStack until you set its add-on price. Lob's charges are never billed through AgentStack.
+- **Only after the pilot verifies,** set `DIRECT_MAIL_LIVE=1`.
+- **Parked:** the single-platform-account model needs Lob's written authorization. The draft questions exist; only you send them.
+
 ## The one-sentence version
 
 **Start the Twilio A2P 10DLC filing today, even before you've finished the

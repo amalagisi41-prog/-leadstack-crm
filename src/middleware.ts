@@ -42,6 +42,8 @@ const PUBLIC_PATHS = [
   // the route.
   "/api/workflows/step",
   "/api/broadcasts/email/step",
+  // Direct Mail per-piece send — QStash callback, signature-verified inside.
+  "/api/direct-mail/step",
   "/api/onboarding/lifecycle/step",
   "/api/checkout",
   "/api/cron/gitpage-heartbeat",
@@ -109,6 +111,10 @@ const PUBLIC_PATHS = [
   //   - Routes scoped by [subAccountId] path param so a leaked secret
   //     can only impersonate one sub-account at worst.
   "/api/webhooks/vapi",
+  // Lob delivery-event webhooks for Direct Mail. Each workspace creates the
+  // webhook in its own Lob dashboard; the route verifies Lob-Signature with
+  // that workspace's own signing secret.
+  "/api/webhooks/lob",
   // Web Chat widget — public from-the-browser API. Security:
   //  - Origin header validated against per-sub-account allowedDomains
   //  - In-memory per-IP + per-session rate limits
@@ -120,6 +126,9 @@ const PUBLIC_PATHS = [
   // Widget loader JS — public static file served from /public.
   "/widget.js",
   "/u",
+  // Direct Mail QR redirect: /dm/<signed piece token> logs the scan, then
+  // redirects to the workspace's own landing page. HMAC token = credential.
+  "/dm",
   "/api/u",
   // Public quote pages — recipient-facing /q/[token] view (server-rendered)
   // and the accept/decline endpoint. Both gated by HMAC-signed token
