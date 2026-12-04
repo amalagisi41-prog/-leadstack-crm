@@ -6,6 +6,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { requireSubAccountMember } from "@/lib/auth/require-tenancy";
 import { removeSendingDomain } from "@/lib/comms/resend-domains";
 import { metaAppConfigured } from "@/lib/comms/meta";
+import { subAccountMayUseDirectMail } from "@/lib/direct-mail/gate";
 import {
   addOnKeyForGateField,
   isUnbilled,
@@ -53,6 +54,7 @@ interface PatchBody {
   websiteStudioEnabled?: boolean;
   socialPlannerEnabled?: boolean;
   communityEnabled?: boolean;
+  directMailEnabled?: boolean;
   idxEnabled?: boolean;
   // "Hide instead of lock" overrides for the sidebar-gated features.
   // Only take effect while the matching gate is off. See `*HiddenWhenDisabled`
@@ -97,6 +99,7 @@ export async function PATCH(
   const wantsSocialPlanner = typeof body.socialPlannerEnabled === "boolean";
   const wantsCommunity = typeof body.communityEnabled === "boolean";
   const wantsIdx = typeof body.idxEnabled === "boolean";
+  const wantsDirectMail = typeof body.directMailEnabled === "boolean";
   const wantsBroadcastsHidden =
     typeof body.broadcastsHiddenWhenDisabled === "boolean";
   const wantsWebsiteHidden =
@@ -119,6 +122,7 @@ export async function PATCH(
     !wantsSocialPlanner &&
     !wantsCommunity &&
     !wantsIdx &&
+    !wantsDirectMail &&
     !wantsBroadcastsHidden &&
     !wantsWebsiteHidden &&
     !wantsSocialPlannerHidden &&
@@ -128,7 +132,7 @@ export async function PATCH(
     return NextResponse.json(
       {
         error:
-          "At least one of `emailDomainEnabled`, `apiAccessEnabled`, `broadcastsEnabled`, `quotesEnabled`, `outboundVoiceEnabled`, `whatsappEnabled`, `metaInboxEnabled`, `websiteEnabled`, `socialPlannerEnabled`, `communityEnabled`, `idxEnabled`, `broadcastsHiddenWhenDisabled`, `websiteHiddenWhenDisabled`, `socialPlannerHiddenWhenDisabled`, `communityHiddenWhenDisabled`, or `idxHiddenWhenDisabled` (boolean) is required.",
+          "At least one of `emailDomainEnabled`, `apiAccessEnabled`, `broadcastsEnabled`, `quotesEnabled`, `outboundVoiceEnabled`, `whatsappEnabled`, `metaInboxEnabled`, `websiteEnabled`, `socialPlannerEnabled`, `communityEnabled`, `idxEnabled`, `directMailEnabled`, `broadcastsHiddenWhenDisabled`, `websiteHiddenWhenDisabled`, `socialPlannerHiddenWhenDisabled`, `communityHiddenWhenDisabled`, or `idxHiddenWhenDisabled` (boolean) is required.",
       },
       { status: 400 },
     );
@@ -147,6 +151,19 @@ export async function PATCH(
           "Facebook/Instagram isn't configured on this deployment. Set META_APP_ID and META_APP_SECRET to enable the inbox or Social Planner.",
       },
       { status: 400 },
+    );
+  }
+
+  // Direct Mail is pilot-gated: only allowlisted workspaces may be turned on
+  // until the pilot verifies (lib/direct-mail/gate.ts). Disabling is always
+  // allowed.
+  if (body.directMailEnabled === true && !subAccountMayUseDirectMail(subAccountId)) {
+    return NextResponse.json(
+      {
+        error:
+          "Direct Mail is in a limited pilot. Only pilot workspaces can be turned on until the pilot is verified.",
+      },
+      { status: 403 },
     );
   }
 
@@ -271,6 +288,12 @@ export async function PATCH(
     // disabled sub-account's groups are unreachable. Re-enabling resumes
     // instantly.
     updates.communityEnabledByAgency = body.communityEnabled;
+  }
+
+  if (wantsDirectMail) {
+    // No tear-down — the Lob connection, campaigns, ledger, and do-not-mail
+    // list are preserved. While off, every Direct Mail route 403s.
+    updates.directMailEnabledByAgency = body.directMailEnabled;
   }
 
   if (wantsIdx) {

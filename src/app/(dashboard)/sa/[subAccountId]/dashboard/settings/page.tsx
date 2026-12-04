@@ -31,6 +31,7 @@ import { SubAccountDailyBriefingSection } from "@/components/settings/sub-accoun
 import { SubAccountIdxSection } from "@/components/settings/sub-account-idx-section";
 import { SubAccountRprSection } from "@/components/settings/sub-account-rpr-section";
 import { SubAccountAddOnsSection } from "@/components/settings/sub-account-add-ons-section";
+import { SubAccountDirectMailSection } from "@/components/settings/sub-account-direct-mail-section";
 import { SubAccountPaymentPortalSection } from "@/components/settings/sub-account-payment-portal-section";
 import { SubAccountApiKeysSection } from "@/components/settings/sub-account-api-keys-section";
 import { SubAccountApiRecipesSection } from "@/components/settings/sub-account-api-recipes-section";
@@ -425,6 +426,9 @@ export default function SettingsPage() {
               card above, which is about agencies billing their own clients).
               Extends the agency's live AgentStack subscription directly. */}
           <SubAccountAddOnsSection />
+          <div id="direct-mail">
+            <SubAccountDirectMailSection />
+          </div>
 
           {/* Data export */}
           <section className="bg-card rounded-2xl border p-5">

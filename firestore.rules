@@ -876,6 +876,17 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Direct Mail campaigns (+ pieces, lobEvents, scans subcollections) — the
+    // per-workspace mail ledger. Fully server-only: every surface reads and
+    // writes through the member-gated Admin-SDK routes under
+    // /api/sub-accounts/[id]/direct-mail/**, so no client access at all.
+    match /mailCampaigns/{campaignId} {
+      allow read, write: if false;
+      match /{sub=**} {
+        allow read, write: if false;
+      }
+    }
+
     match /socialPosts/{postId} {
       allow read: if canAccessSub(
         resource.data.subAccountId,

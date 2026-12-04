@@ -74,6 +74,7 @@ export function SubAccountManageDialog({ subAccount, open, onOpenChange }: Props
     subAccount?.websiteStudioEnabledByAgency === true;
   const initialSocial = subAccount?.socialPlannerEnabledByAgency === true;
   const initialCommunity = subAccount?.communityEnabledByAgency === true;
+  const initialDirectMail = subAccount?.directMailEnabledByAgency === true;
   const initialIdx = subAccount?.idxEnabledByAgency === true;
   // "Hide instead of lock" overrides for the sidebar-gated features.
   const initialBroadcastsHidden =
@@ -101,6 +102,7 @@ export function SubAccountManageDialog({ subAccount, open, onOpenChange }: Props
   const [socialPlannerEnabled, setSocialPlannerEnabled] =
     useState(initialSocial);
   const [communityEnabled, setCommunityEnabled] = useState(initialCommunity);
+  const [directMailEnabled, setDirectMailEnabled] = useState(initialDirectMail);
   const [idxEnabled, setIdxEnabled] = useState(initialIdx);
   const [broadcastsHidden, setBroadcastsHidden] = useState(
     initialBroadcastsHidden,
@@ -196,6 +198,7 @@ export function SubAccountManageDialog({ subAccount, open, onOpenChange }: Props
   const websiteStudioDirty = websiteStudioEnabled !== initialWebsiteStudio;
   const socialDirty = socialPlannerEnabled !== initialSocial;
   const communityDirty = communityEnabled !== initialCommunity;
+  const directMailDirty = directMailEnabled !== initialDirectMail;
   const idxDirty = idxEnabled !== initialIdx;
   const broadcastsHiddenDirty = broadcastsHidden !== initialBroadcastsHidden;
   const websiteHiddenDirty = websiteHidden !== initialWebsiteHidden;
@@ -215,6 +218,7 @@ export function SubAccountManageDialog({ subAccount, open, onOpenChange }: Props
     websiteStudioDirty ||
     socialDirty ||
     communityDirty ||
+    directMailDirty ||
     idxDirty ||
     broadcastsHiddenDirty ||
     websiteHiddenDirty ||
@@ -252,6 +256,7 @@ export function SubAccountManageDialog({ subAccount, open, onOpenChange }: Props
     if (websiteStudioDirty) changes.push(`website studio ${websiteStudioEnabled ? "on" : "off"}`);
     if (socialDirty) changes.push(`social planner ${socialPlannerEnabled ? "on" : "off"}`);
     if (communityDirty) changes.push(`community ${communityEnabled ? "on" : "off"}`);
+    if (directMailDirty) changes.push(`direct mail ${directMailEnabled ? "on" : "off"}`);
     if (idxDirty) changes.push(`IDX listings ${idxEnabled ? "on" : "off"}`);
     if (broadcastsHiddenDirty || websiteHiddenDirty || socialHiddenDirty || communityHiddenDirty || idxHiddenDirty) {
       changes.push("sidebar visibility overrides");
@@ -276,6 +281,7 @@ export function SubAccountManageDialog({ subAccount, open, onOpenChange }: Props
         websiteStudioEnabled?: boolean;
         socialPlannerEnabled?: boolean;
         communityEnabled?: boolean;
+        directMailEnabled?: boolean;
         idxEnabled?: boolean;
         broadcastsHiddenWhenDisabled?: boolean;
         websiteHiddenWhenDisabled?: boolean;
@@ -295,6 +301,7 @@ export function SubAccountManageDialog({ subAccount, open, onOpenChange }: Props
         payload.websiteStudioEnabled = websiteStudioEnabled;
       if (socialDirty) payload.socialPlannerEnabled = socialPlannerEnabled;
       if (communityDirty) payload.communityEnabled = communityEnabled;
+      if (directMailDirty) payload.directMailEnabled = directMailEnabled;
       if (idxDirty) payload.idxEnabled = idxEnabled;
       if (broadcastsHiddenDirty)
         payload.broadcastsHiddenWhenDisabled = broadcastsHidden;
@@ -405,6 +412,13 @@ export function SubAccountManageDialog({ subAccount, open, onOpenChange }: Props
           communityEnabled
             ? "Community enabled."
             : "Community disabled. Members, posts, and courses preserved; the public pages go offline.",
+        );
+      }
+      if (directMailDirty) {
+        parts.push(
+          directMailEnabled
+            ? "Direct Mail enabled (pilot)."
+            : "Direct Mail disabled. Lob connection, campaigns, and the do-not-mail list preserved.",
         );
       }
       if (idxDirty) {
@@ -652,6 +666,21 @@ export function SubAccountManageDialog({ subAccount, open, onOpenChange }: Props
             CRM contacts. Disabling locks the Community sidebar entry AND takes
             the public group pages offline; members, posts, and courses are
             preserved, so re-enabling resumes instantly.
+          </GateToggle>
+
+          <GateToggle
+            checked={directMailEnabled}
+            onChange={setDirectMailEnabled}
+            disabled={saving}
+            icon={<Mail className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />}
+            title="Direct Mail (pilot)"
+          >
+            Postcards and letters fulfilled by Lob on this sub-account&apos;s OWN
+            Lob account — Lob bills them directly; nothing is billed through
+            AgentStack. Pilot-only: the server refuses to enable it for any
+            workspace not on the deployment&apos;s pilot list. Disabling hides
+            Direct Mail and 403s its routes; the Lob connection, campaigns, and
+            do-not-mail list are preserved.
           </GateToggle>
 
           <GateToggle

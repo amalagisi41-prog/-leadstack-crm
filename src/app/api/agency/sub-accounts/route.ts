@@ -221,6 +221,7 @@ export async function POST(request: Request) {
       websiteEnabledByAgency: false,
       websiteStudioEnabledByAgency: false,
       communityEnabledByAgency: false,
+      directMailEnabledByAgency: false,
       idxEnabledByAgency: false,
       metaConfig: null,
       bookingConfig: null,

@@ -154,6 +154,7 @@ export async function provisionNewAgency(
     websiteEnabledByAgency: false,
     ...SOLO_FEATURE_GATES,
     communityEnabledByAgency: false,
+    directMailEnabledByAgency: false,
     idxEnabledByAgency: false,
     metaConfig: null,
     bookingConfig: null,
