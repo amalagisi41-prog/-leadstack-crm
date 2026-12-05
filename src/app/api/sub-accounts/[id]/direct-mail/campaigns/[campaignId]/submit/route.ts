@@ -35,6 +35,16 @@ export async function POST(request: Request, ctx: Ctx) {
     return NextResponse.json({ error: "Choose Test or Live." }, { status: 400 });
   }
 
+  // Proof gate first (it names a step the user can take now): a Live send needs an approved, rendered proof of exactly this
+  // design. Test sends are exempt (they never print).
+  if (environment === "live") {
+    const { fingerprint } = await currentFingerprint(access.subAccountId, access.sub, campaign);
+    const gate = proofGate(campaign, fingerprint);
+    if (!gate.approved) {
+      return NextResponse.json({ error: gate.reason, code: "proof_not_approved" }, { status: 409 });
+    }
+  }
+
   const secrets = await loadLobSecrets(access.subAccountId);
   if (environment === "live" && !secrets.liveApiKey) {
     return NextResponse.json({ error: "Add your Lob Live key before a live send." }, { status: 400 });
@@ -51,16 +61,6 @@ export async function POST(request: Request, ctx: Ctx) {
   });
   if (review.blockers.length || !review.estimate) {
     return NextResponse.json({ error: review.blockers[0] ?? "This campaign isn't ready to send.", blockers: review.blockers }, { status: 422 });
-  }
-
-  // Proof gate: a Live send needs an approved, rendered proof of exactly this
-  // design. Test sends are exempt (they never print).
-  if (environment === "live") {
-    const { fingerprint } = await currentFingerprint(access.subAccountId, access.sub, campaign);
-    const gate = proofGate(campaign, fingerprint);
-    if (!gate.approved) {
-      return NextResponse.json({ error: gate.reason, code: "proof_not_approved" }, { status: 409 });
-    }
   }
 
   const chargedTotal = environment === "live" ? review.estimate.total : 0;
