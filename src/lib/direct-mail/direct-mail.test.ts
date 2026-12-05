@@ -285,3 +285,14 @@ describe("no hard-coded prices in app code", () => {
     expect(offenders).toEqual([]);
   });
 });
+
+describe("templates use CSS Lob's renderer supports", async () => {
+  const mod = await import("./templates");
+  const html = JSON.stringify(mod);
+  it("never uses the inset shorthand (Lob drops it, leaving zero-size boxes)", () => {
+    expect(html).not.toMatch(/inset\s*:/);
+  });
+  it("never uses the background center/cover shorthand (the photo silently vanishes)", () => {
+    expect(html).not.toMatch(/\/\s*cover/);
+  });
+});
