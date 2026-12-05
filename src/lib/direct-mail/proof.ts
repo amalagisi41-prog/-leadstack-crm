@@ -23,6 +23,12 @@ import { MAIL_TEMPLATES, missingRequired, type MailMergeVars } from "./templates
 
 /** Design inputs that change what prints. The recipient's name/address are
  *  per-piece data, not design, so they're excluded. */
+function templateHash(key: MailCampaignDoc["templateKey"]): string | null {
+  const t = (MAIL_TEMPLATES as Record<string, { front?: string; back?: string; file?: string } | undefined>)[key];
+  if (!t) return null;
+  return createHash("sha256").update(JSON.stringify([t.front ?? null, t.back ?? null, t.file ?? null])).digest("hex").slice(0, 16);
+}
+
 export function designFingerprint(input: {
   campaign: Pick<MailCampaignDoc, "templateKey" | "format" | "landingUrl">;
   vars: MailMergeVars;
@@ -32,6 +38,9 @@ export function designFingerprint(input: {
   void _name;
   const payload = JSON.stringify({
     t: input.campaign.templateKey,
+    // The template's own markup: a design change shipped in code must
+    // re-render the proof and re-lock any approval of the old design.
+    h: templateHash(input.campaign.templateKey),
     f: input.campaign.format,
     l: input.campaign.landingUrl,
     v: Object.keys(design)
