@@ -14,6 +14,7 @@ export interface DmContext {
   subAccountId: string;
   sub: SubAccountDoc;
   uid: string;
+  email: string | null;
   role: string;
   isAgencyOwner: boolean;
 }
@@ -35,6 +36,7 @@ export async function dmAccess(
     subAccountId,
     sub: gate.sub,
     uid: access.uid,
+    email: (access as { email?: string }).email || null,
     role: access.subAccountRole,
     isAgencyOwner: access.subAccountRole === "agencyOwner",
   };
