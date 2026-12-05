@@ -18,41 +18,58 @@ const GRAPH_VERSION = "v21.0";
 const GRAPH = `https://graph.facebook.com/${GRAPH_VERSION}`;
 
 /**
- * OAuth scopes requested when an admin connects a Page. `pages_messaging` +
- * `instagram_manage_messages` are App-Review-gated by Meta — until the app
- * passes review these are only grantable to the app's own admins/testers, which
- * is exactly the preview-access model.
+ * OAuth scopes, split by the feature that uses them. Only the groups for the
+ * features the agency enabled on a workspace are requested (see
+ * `metaScopeList`). Messaging and publishing permissions are App-Review-gated
+ * by Meta: until the app passes review only app admins/testers can grant them.
  */
-/** Base + inbox (Messenger / IG DM) scopes — always requested. */
-const BASE_SCOPES = [
+/** Finding the user's Pages and the Instagram account linked to each. */
+export const META_DISCOVERY_SCOPES = [
   "pages_show_list",
+  "pages_read_engagement",
+  "business_management",
+  "instagram_basic",
+] as const;
+
+/** Inbox: Messenger + Instagram DMs, and the Page webhook subscription. */
+export const META_INBOX_SCOPES = [
   "pages_messaging",
   "pages_manage_metadata",
-  "pages_read_engagement",
-  "instagram_basic",
   "instagram_manage_messages",
-  "business_management",
-];
+] as const;
 
-/** Extra scopes required to publish posts (Social Planner). */
-const PUBLISH_SCOPES = ["pages_manage_posts", "instagram_content_publish"];
+/** Social Planner: publishing to the Page and the Instagram account. */
+export const META_PUBLISH_SCOPES = ["pages_manage_posts", "instagram_content_publish"] as const;
 
 /**
- * Build the OAuth scope string for ONE shared Meta connection. Both the inbox
- * and the Social Planner ride a single Page token; this is the single place
- * that decides what to request, gated by which features the agency enabled:
- *   - always the inbox/base scopes,
- *   - plus the publish scopes when `publish` (the Social Planner gate) is on.
- * What's actually GRANTED is recorded as capabilities at connect time (see
- * `getGrantedScopes` + the callback), so a user declining a permission can't
- * leave the UI claiming a capability the token doesn't have.
+ * The scope string for ONE shared Meta connection — the single place that
+ * decides what to request. Page discovery always; inbox scopes only when the
+ * inbox is enabled; publish scopes only when the Social Planner is enabled.
+ * What's actually GRANTED is recorded at connect time, so a declined
+ * permission never leaves the UI claiming a capability the token lacks.
  */
-export function metaScopeList(opts: { publish: boolean }): string {
-  return [...BASE_SCOPES, ...(opts.publish ? PUBLISH_SCOPES : [])].join(",");
+export function metaScopeList(opts: { inbox: boolean; publish: boolean }): string {
+  return [
+    ...META_DISCOVERY_SCOPES,
+    ...(opts.inbox ? META_INBOX_SCOPES : []),
+    ...(opts.publish ? META_PUBLISH_SCOPES : []),
+  ].join(",");
 }
 
-/** Default inbox-only scope string (back-compat default for buildMetaOAuthUrl). */
-const OAUTH_SCOPES = metaScopeList({ publish: false });
+/** Default inbox scope string (back-compat default for buildMetaOAuthUrl). */
+const OAUTH_SCOPES = metaScopeList({ inbox: true, publish: false });
+
+/**
+ * The ONE OAuth redirect URI for the whole app — registered once in the Meta
+ * app's "Valid OAuth Redirect URIs". The workspace travels in the signed
+ * `state`, never in the path, so adding a workspace never needs a Meta change.
+ */
+export const META_CALLBACK_PATH = "/api/oauth/meta/callback";
+
+export function metaRedirectUri(fallbackOrigin?: string): string {
+  const base = (process.env.NEXT_PUBLIC_APP_URL || fallbackOrigin || "").replace(/\/$/, "");
+  return `${base}${META_CALLBACK_PATH}`;
+}
 
 /** The webhook fields we subscribe each connected Page to. */
 const SUBSCRIBED_FIELDS = "messages,messaging_postbacks,message_reactions";
@@ -89,43 +106,77 @@ export function buildMetaOAuthUrl(opts: {
 }
 
 // ---------------------------------------------------------------------------
-// CSRF state — HMAC-signed with the existing AUTOMATIONS_TOKEN_SECRET so the
-// callback can trust `state` came from our connect route (and names the right
-// sub-account) without persisting anything.
+// OAuth state — HMAC-signed with AUTOMATIONS_TOKEN_SECRET. It is the ONLY
+// thing that ties a callback to a workspace (the callback URI is shared), so
+// it names the workspace, the admin who started the flow, which feature
+// groups were requested, and when. The callback trusts none of it until the
+// signature verifies, and rejects it after META_STATE_TTL_MS.
 // ---------------------------------------------------------------------------
+
+export const META_STATE_TTL_MS = 15 * 60 * 1000;
+
+export interface MetaOAuthState {
+  /** Workspace (sub-account) id. */
+  subAccountId: string;
+  /** Firebase uid of the admin who clicked Connect. */
+  uid: string;
+  /** Feature groups requested: inbox / publish. */
+  inbox: boolean;
+  publish: boolean;
+  /** Issued-at, epoch ms. */
+  iat: number;
+}
 
 function stateSecret(): string {
   return process.env.AUTOMATIONS_TOKEN_SECRET ?? "";
 }
 
-export function signMetaState(subAccountId: string, nonce: string): string {
-  const payload = `${subAccountId}.${nonce}`;
-  const sig = crypto
-    .createHmac("sha256", stateSecret())
-    .update(`metastate:${payload}`)
-    .digest("hex");
-  return `${payload}.${sig}`;
+function stateMac(payload: string): string {
+  return crypto.createHmac("sha256", stateSecret()).update(`metastate.v2:${payload}`).digest("base64url");
 }
 
-export function verifyMetaState(
-  state: string,
-): { subAccountId: string } | null {
+export function signMetaState(input: Omit<MetaOAuthState, "iat"> & { iat?: number }): string {
+  if (!stateSecret()) throw new Error("AUTOMATIONS_TOKEN_SECRET is not set");
+  const body = {
+    sa: input.subAccountId,
+    u: input.uid,
+    i: input.inbox ? 1 : 0,
+    p: input.publish ? 1 : 0,
+    t: input.iat ?? Date.now(),
+    n: crypto.randomBytes(12).toString("base64url"),
+  };
+  const payload = Buffer.from(JSON.stringify(body)).toString("base64url");
+  return `${payload}.${stateMac(payload)}`;
+}
+
+export type MetaStateCheck =
+  | { ok: true; state: MetaOAuthState }
+  | { ok: false; reason: "malformed" | "bad_signature" | "expired" };
+
+/** Verifies the signature FIRST, then reads the payload, then checks age. */
+export function verifyMetaState(state: string | null | undefined, now = Date.now()): MetaStateCheck {
+  if (!state || !stateSecret()) return { ok: false, reason: "malformed" };
   const parts = state.split(".");
-  if (parts.length !== 3) return null;
-  const [subAccountId, nonce, sig] = parts;
-  const expected = crypto
-    .createHmac("sha256", stateSecret())
-    .update(`metastate:${subAccountId}.${nonce}`)
-    .digest("hex");
-  if (sig.length !== expected.length) return null;
+  if (parts.length !== 2 || !parts[0] || !parts[1]) return { ok: false, reason: "malformed" };
+  const [payload, sig] = parts;
+  const expected = stateMac(payload);
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return { ok: false, reason: "bad_signature" };
+  let body: { sa?: unknown; u?: unknown; i?: unknown; p?: unknown; t?: unknown };
   try {
-    if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) {
-      return null;
-    }
+    body = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
   } catch {
-    return null;
+    return { ok: false, reason: "malformed" };
   }
-  return { subAccountId };
+  if (typeof body.sa !== "string" || !body.sa || typeof body.u !== "string" || !body.u || typeof body.t !== "number") {
+    return { ok: false, reason: "malformed" };
+  }
+  if (body.t > now + 60_000 || now - body.t > META_STATE_TTL_MS) return { ok: false, reason: "expired" };
+  return {
+    ok: true,
+    state: { subAccountId: body.sa, uid: body.u, inbox: body.i === 1, publish: body.p === 1, iat: body.t },
+  };
 }
 
 /**

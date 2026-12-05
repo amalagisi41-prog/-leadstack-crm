@@ -780,7 +780,7 @@ export interface TwilioConfig {
 /**
  * Preview Meta (Facebook Messenger + Instagram DM) connection for one sub-account.
  * Null/undefined = not connected. Populated by the OAuth callback
- * (/api/sub-accounts/[id]/meta/callback) after the sub-account admin connects a
+ * (/api/oauth/meta/callback) after the sub-account admin connects a
  * Facebook Page; both Messenger and IG DM ride this single connection. Gated by
  * the agency `metaInboxEnabledByAgency` flag — nothing here is read or written
  * unless that gate is on. Strictly additive; absent on every existing doc.
@@ -824,6 +824,13 @@ export interface MetaConfig {
    * card to gain posting). Reconnecting always refreshes this.
    */
   capabilities?: { inbox: boolean; publish: boolean };
+  /**
+   * The permissions Meta reported GRANTED at connect time, limited to the ones
+   * we asked for — shown to the admin so they see exactly what was approved.
+   */
+  grantedScopes?: string[];
+  /** Permissions we asked for that the admin did not grant. */
+  declinedScopes?: string[];
   connectedByUid: string | null;
   connectedAt: Timestamp | FieldValue | null;
   /**

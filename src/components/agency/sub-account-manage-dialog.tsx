@@ -619,8 +619,8 @@ export function SubAccountManageDialog({ subAccount, open, onOpenChange }: Props
             actively use Facebook/Instagram messaging.
             {metaUnconfigured && (
               <span className="mt-1 block font-medium text-amber-600 dark:text-amber-400">
-                Unavailable — set <code>META_APP_ID</code> and{" "}
-                <code>META_APP_SECRET</code> on the deployment to enable.
+                Meta not configured — add <code>META_APP_ID</code> and{" "}
+                <code>META_APP_SECRET</code> in Vercel, then redeploy.
               </span>
             )}
           </GateToggle>
@@ -646,8 +646,8 @@ export function SubAccountManageDialog({ subAccount, open, onOpenChange }: Props
             and the connection are preserved, so re-enabling resumes instantly.
             {metaUnconfigured && (
               <span className="mt-1 block font-medium text-amber-600 dark:text-amber-400">
-                Unavailable — set <code>META_APP_ID</code> and{" "}
-                <code>META_APP_SECRET</code> on the deployment to enable.
+                Meta not configured — add <code>META_APP_ID</code> and{" "}
+                <code>META_APP_SECRET</code> in Vercel, then redeploy.
               </span>
             )}
           </GateToggle>

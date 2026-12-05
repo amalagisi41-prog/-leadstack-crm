@@ -1,18 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
   AlertTriangle,
   CheckCircle2,
-  Copy,
   Instagram,
   Loader2,
   MessagesSquare,
   XCircle,
 } from "lucide-react";
 import { useSubAccount } from "@/context/sub-account-context";
-import { metaCanInbox, metaCanPublish } from "@/lib/comms/meta-capabilities";
+import { metaCanInbox, metaCanPublish, metaPermissionLabel } from "@/lib/comms/meta-capabilities";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -24,9 +23,9 @@ import { Button } from "@/components/ui/button";
  *
  * When unlocked it shows either a "Connect" entry point (full-page redirect to
  * the OAuth start route) or the connected Page / IG handle with a Disconnect
- * button. It also surfaces the webhook callback URL + redirect URI the agency
- * needs to register in their Meta app, and reads the `?meta=…` status the
- * connect/callback routes redirect back with.
+ * button, the permissions Meta actually granted, and — when Facebook returned
+ * several Pages — a chooser. The admin never sees app IDs, secrets or URIs:
+ * the one-time Meta app setup lives on the agency's Settings page.
  */
 
 const STATUS_MESSAGES: Record<
@@ -34,20 +33,24 @@ const STATUS_MESSAGES: Record<
   { ok: boolean; text: string }
 > = {
   connected: { ok: true, text: "Facebook + Instagram connected." },
+  choose_page: { ok: true, text: "Signed in with Facebook. Choose the Page this workspace should use." },
   connected_no_sub: {
     ok: false,
     text: "Connected, but the page webhook subscription failed — try Disconnect then Connect again.",
   },
   cancelled: { ok: false, text: "Connection cancelled." },
-  bad_state: { ok: false, text: "Connection failed a security check. Try again." },
+  bad_state: {
+    ok: false,
+    text: "That Facebook sign-in couldn't be verified (it may have expired). Click Connect Facebook & Instagram to start again.",
+  },
   not_configured: {
     ok: false,
-    text: "Facebook/Instagram isn't configured on this deployment yet (missing Meta app credentials).",
+    text: "Facebook & Instagram isn't set up on AgentStack yet. Your agency owner can tell you when it's ready.",
   },
   gate_off: { ok: false, text: "This feature is locked by your agency." },
   no_pages: {
     ok: false,
-    text: "No Facebook Pages were available on that account.",
+    text: "Facebook didn't share any Pages. Click Connect again and, on Facebook, tick the Page you want to use.",
   },
   error: { ok: false, text: "Couldn't connect to Meta. Please try again." },
 };
@@ -77,25 +80,43 @@ export function SubAccountMetaSection() {
     window.history.replaceState(
       {},
       "",
-      `${window.location.pathname}${qs ? `?${qs}` : ""}`,
+      `${window.location.pathname}${qs ? `?${qs}` : ""}${window.location.hash}`,
     );
   }, []);
 
-  const webhookUrl = useMemo(() => {
-    const base =
-      typeof window !== "undefined"
-        ? window.location.origin
-        : (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
-    return `${base}/api/webhooks/meta`;
-  }, []);
+  const [pending, setPending] = useState<{ id: string; name: string; instagramUsername: string | null }[] | null>(null);
+  const [choosing, setChoosing] = useState<string | null>(null);
 
-  const redirectUri = useMemo(() => {
-    const base =
-      typeof window !== "undefined"
-        ? window.location.origin
-        : (process.env.NEXT_PUBLIC_APP_URL ?? "").replace(/\/$/, "");
-    return `${base}/api/sub-accounts/${subAccountId}/meta/callback`;
+  const loadPending = useCallback(async () => {
+    const res = await fetch(`/api/sub-accounts/${subAccountId}/meta/pages`);
+    const data = (await res.json().catch(() => ({}))) as { pages?: { id: string; name: string; instagramUsername: string | null }[] };
+    setPending(data.pages && data.pages.length ? data.pages : null);
   }, [subAccountId]);
+
+  useEffect(() => {
+    if (!subAccountId || subAccount?.metaConfig?.connected) return;
+    void loadPending();
+  }, [subAccountId, subAccount?.metaConfig?.connected, loadPending]);
+
+  async function choosePage(pageId: string) {
+    setChoosing(pageId);
+    try {
+      const res = await fetch(`/api/sub-accounts/${subAccountId}/meta/pages`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ pageId }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { ok?: boolean; subscribed?: boolean; error?: string };
+      if (!res.ok || !data.ok) throw new Error(data.error ?? "Couldn't connect that Page.");
+      setPending(null);
+      toast.success(data.subscribed === false ? STATUS_MESSAGES.connected_no_sub.text : STATUS_MESSAGES.connected.text);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Couldn't connect that Page.");
+      void loadPending();
+    } finally {
+      setChoosing(null);
+    }
+  }
 
   // Gate: invisible unless admin + at least one Meta feature enabled.
   if (!isAdmin || !gateOn) return null;
@@ -134,11 +155,6 @@ export function SubAccountMetaSection() {
     } finally {
       setDisconnecting(false);
     }
-  }
-
-  function copy(value: string, label: string) {
-    void navigator.clipboard.writeText(value);
-    toast.success(`${label} copied.`);
   }
 
   const connected = !!cfg?.connected;
@@ -229,6 +245,25 @@ export function SubAccountMetaSection() {
             {inboxOn && <CapabilityBadge label="Inbox" ok={canInbox} />}
             {socialOn && <CapabilityBadge label="Posting" ok={canPublish} />}
           </div>
+          {cfg?.grantedScopes && (
+            <div className="mt-3 text-[11px] text-muted-foreground">
+              <p className="font-medium text-foreground">What Facebook approved</p>
+              <ul className="mt-1 space-y-0.5">
+                {cfg.grantedScopes.map((s) => (
+                  <li key={s} className="flex items-center gap-1.5">
+                    <CheckCircle2 className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+                    {metaPermissionLabel(s)}
+                  </li>
+                ))}
+                {(cfg.declinedScopes ?? []).map((s) => (
+                  <li key={s} className="flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
+                    <XCircle className="h-3 w-3" />
+                    {metaPermissionLabel(s)} — not approved
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {socialOn && !canPublish && (
             <p className="mt-2 flex items-start gap-1.5 text-[11px] text-amber-700 dark:text-amber-400">
               <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
@@ -240,6 +275,29 @@ export function SubAccountMetaSection() {
             </p>
           )}
         </div>
+      ) : pending ? (
+        <div className="rounded-lg border bg-background p-4">
+          <p className="text-sm font-medium">Choose your Facebook Page</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Facebook shared more than one Page. Pick the one this workspace should use — you can switch later with Reconnect.
+          </p>
+          <div className="mt-3 space-y-2">
+            {pending.map((p) => (
+              <div key={p.id} className="flex items-center justify-between gap-3 rounded-md border p-2.5">
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{p.name}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {p.instagramUsername ? `Instagram @${p.instagramUsername}` : "No Instagram account linked"}
+                  </p>
+                </div>
+                <Button type="button" size="sm" disabled={!!choosing} onClick={() => choosePage(p.id)}>
+                  {choosing === p.id ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : null}
+                  Use this Page
+                </Button>
+              </div>
+            ))}
+          </div>
+        </div>
       ) : (
         <div className="rounded-lg border bg-background p-4">
           <p className="text-sm font-medium">Not connected</p>
@@ -248,7 +306,7 @@ export function SubAccountMetaSection() {
             {inboxOn && " the inbox"}
             {inboxOn && socialOn && " and"}
             {socialOn && " Social Planner posting"}. You&apos;ll be sent to
-            Facebook to authorise access.
+            Facebook to sign in, choose your Page and approve access.
           </p>
           <div className="mt-3">
             <Button type="button" size="sm" onClick={handleConnect}>
@@ -258,63 +316,12 @@ export function SubAccountMetaSection() {
         </div>
       )}
 
-      {/* Setup reference — the URLs the agency registers in their Meta app. */}
-      <div className="mt-4 rounded-lg border bg-muted/30 p-3 text-xs text-muted-foreground">
-        <p className="font-medium text-foreground">Meta app setup (one-time)</p>
-        <p className="mt-1">
-          The agency registers these in the Meta app (Webhooks + Facebook Login
-          → Valid OAuth redirect URIs). Access also requires Meta App
-          Review for messaging permissions.
-        </p>
-        <div className="mt-2 space-y-2">
-          <div>
-            <p className="mb-1 text-[11px] font-medium text-foreground">
-              Webhook callback URL
-            </p>
-            <div className="flex items-center gap-2">
-              <code className="flex-1 truncate rounded bg-background px-2 py-1.5 text-[11px]">
-                {webhookUrl}
-              </code>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => copy(webhookUrl, "Webhook URL")}
-              >
-                <Copy className="mr-1 h-3 w-3" />
-                Copy
-              </Button>
-            </div>
-          </div>
-          <div>
-            <p className="mb-1 text-[11px] font-medium text-foreground">
-              OAuth redirect URI
-            </p>
-            <div className="flex items-center gap-2">
-              <code className="flex-1 truncate rounded bg-background px-2 py-1.5 text-[11px]">
-                {redirectUri}
-              </code>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => copy(redirectUri, "Redirect URI")}
-              >
-                <Copy className="mr-1 h-3 w-3" />
-                Copy
-              </Button>
-            </div>
-          </div>
-        </div>
-        <p className="mt-2 flex items-start gap-1.5">
-          <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
-          <span>
-            Preview — Meta App Review is required for messaging permissions
-            (inbox){socialOn && " and posting permissions (Social Planner)"}.
-            Until approved, only app admins/testers can connect.
-          </span>
-        </p>
-      </div>
+      <p className="mt-3 flex items-start gap-1.5 text-[11px] text-muted-foreground">
+        <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" />
+        <span>
+          Preview — until Meta finishes reviewing AgentStack&apos;s app, only people your agency has added as testers can connect.
+        </span>
+      </p>
     </section>
   );
 }
