@@ -2,7 +2,7 @@ import "server-only";
 
 import { FieldValue, type Firestore } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
-import { publishCallback } from "@/lib/automations/qstash";
+import { publishCallbackDetailed } from "@/lib/automations/qstash";
 import { loadLobSecrets } from "@/lib/comms/sub-account-secrets";
 import type { SubAccountDoc } from "@/types";
 import type {
@@ -238,7 +238,7 @@ export async function queueCampaignPieces(input: {
   campaign: MailCampaignDoc;
   recipients: Recipient[];
   environment: LobEnvironment;
-}): Promise<{ queued: number; skipped: number; publishFailures: number }> {
+}): Promise<{ queued: number; skipped: number; publishFailures: number; queueError: string | null }> {
   const { subAccountId, campaign, recipients, environment } = input;
   const db = getAdminDb();
   const campaignRef = campaignsCol(db).doc(campaign.id);
@@ -273,28 +273,120 @@ export async function queueCampaignPieces(input: {
     await batch.commit();
   }
 
+  const sendable = recipients.filter((r) => !r.skippedReason).map((r) => r.contactId);
+  const { publishFailures, firstReason } = await publishPieces({
+    subAccountId,
+    campaignId: campaign.id,
+    contactIds: sendable,
+  });
+  return { queued, skipped, publishFailures, queueError: firstReason };
+}
+
+/** The message stored on a piece that never reached the queue. */
+export function queueFailureMessage(reason: string): string {
+  return `Could not queue this piece: ${reason} Nothing was sent to Lob.`;
+}
+
+const LEGACY_QUEUE_FAILURE = "Could not queue this piece.";
+
+/** Whether a piece failed before reaching our queue (and so before Lob). */
+export function isQueueFailure(piece: Pick<MailPieceDoc, "status" | "lobId" | "error" | "queueFailed">): boolean {
+  if (piece.status !== "failed" || piece.lobId) return false;
+  return piece.queueFailed === true || (piece.error ?? "").startsWith(LEGACY_QUEUE_FAILURE);
+}
+
+/**
+ * Hands each piece to QStash for /api/direct-mail/step. A piece that can't be
+ * queued is marked failed with the REAL reason (sanitized) and flagged
+ * `queueFailed` so it can be retried. `attempt` makes the dedup id unique per
+ * retry; the step itself is idempotent and the Lob create call carries a
+ * stable Idempotency-Key, so a retry can never print twice.
+ */
+export async function publishPieces(input: {
+  subAccountId: string;
+  campaignId: string;
+  contactIds: string[];
+  attempt?: string;
+}): Promise<{ published: number; publishFailures: number; firstReason: string | null }> {
+  const { subAccountId, campaignId, contactIds, attempt } = input;
+  const campaignRef = campaignsCol(getAdminDb()).doc(campaignId);
   let publishFailures = 0;
+  let published = 0;
+  let firstReason: string | null = null;
   let n = 0;
-  for (const r of recipients) {
-    if (r.skippedReason) continue;
+  for (const contactId of contactIds) {
     // Stagger ~2/sec — well inside Lob's rate limits.
-    const res = await publishCallback({
+    const res = await publishCallbackDetailed({
       pathname: "/api/direct-mail/step",
-      body: { campaignId: campaign.id, contactId: r.contactId, subAccountId },
+      body: { campaignId, contactId, subAccountId },
       delaySeconds: Math.floor(n / 2),
-      deduplicationId: `dm_${campaign.id}_${r.contactId}`,
+      deduplicationId: attempt ? `dm_${campaignId}_${contactId}_${attempt}` : `dm_${campaignId}_${contactId}`,
     });
     n++;
-    if (!res) {
-      publishFailures++;
-      await campaignRef.collection("pieces").doc(r.contactId).update({
-        status: "failed",
-        error: "Could not queue this piece. Nothing was sent to Lob.",
+    if (res.ok) {
+      published++;
+      continue;
+    }
+    publishFailures++;
+    firstReason ??= res.reason;
+    await campaignRef.collection("pieces").doc(contactId).update({
+      status: "failed",
+      queueFailed: true,
+      error: queueFailureMessage(res.reason),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
+  }
+  return { published, publishFailures, firstReason };
+}
+
+/**
+ * Re-queues every piece of a campaign that failed BEFORE reaching Lob. Pieces
+ * that reached Lob (or were skipped) are never touched. Returns null when the
+ * campaign has nothing to retry.
+ */
+export async function retryQueueFailures(input: {
+  subAccountId: string;
+  campaignId: string;
+}): Promise<{ retried: number; published: number; publishFailures: number; firstReason: string | null } | null> {
+  const { subAccountId, campaignId } = input;
+  const db = getAdminDb();
+  const campaignRef = campaignsCol(db).doc(campaignId);
+  const snap = await campaignRef.collection("pieces").where("status", "==", "failed").get();
+  const retryable = snap.docs.filter((d) => isQueueFailure(d.data() as MailPieceDoc)).map((d) => d.id);
+  if (retryable.length === 0) return null;
+
+  // Back to "queued" first: the step only sends pieces that are queued.
+  for (let i = 0; i < retryable.length; i += 400) {
+    const batch = db.batch();
+    for (const id of retryable.slice(i, i + 400)) {
+      batch.update(campaignRef.collection("pieces").doc(id), {
+        status: "queued",
+        queueFailed: false,
+        error: null,
         updatedAt: FieldValue.serverTimestamp(),
       });
     }
+    await batch.commit();
   }
-  return { queued, skipped, publishFailures };
+
+  const result = await publishPieces({
+    subAccountId,
+    campaignId,
+    contactIds: retryable,
+    attempt: `r${Date.now()}`,
+  });
+
+  const fresh = (await campaignRef.get()).data() as MailCampaignDoc;
+  const queuedNow = Math.max(0, (fresh.totals?.queued ?? 0) + result.published);
+  const failedNow = Math.max(0, (fresh.totals?.failed ?? 0) - result.published);
+  const anyOk = queuedNow + (fresh.totals?.submitted ?? 0) > 0;
+  await campaignRef.update({
+    "totals.queued": queuedNow,
+    "totals.failed": failedNow,
+    status: failedNow === 0 ? "submitted" : anyOk ? "partially_failed" : "failed",
+    updatedAt: FieldValue.serverTimestamp(),
+  });
+  return { retried: retryable.length, ...result };
 }
 
 /** Adds a charge to the campaign ledger and recomputes the variance. */

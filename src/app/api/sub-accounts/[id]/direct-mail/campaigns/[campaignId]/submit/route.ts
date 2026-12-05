@@ -104,5 +104,5 @@ export async function POST(request: Request, ctx: Ctx) {
     submittedAt: FieldValue.serverTimestamp(),
     updatedAt: FieldValue.serverTimestamp(),
   });
-  return NextResponse.json({ ok: true, ...result, warning: review.cap.level === "warn" ? review.cap.message : null });
+  return NextResponse.json({ ok: true, ...result, queueError: result.queueError, warning: review.cap.level === "warn" ? review.cap.message : null });
 }

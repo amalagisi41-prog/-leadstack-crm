@@ -223,5 +223,8 @@ export interface MailPieceDoc {
   scans: number;
   events: MailPieceEvent[];
   error: string | null;
+  /** True when the piece never reached our queue (so never reached Lob) and
+   *  can be safely retried. Cleared when it is re-queued. */
+  queueFailed?: boolean;
   updatedAt: Timestamp | FieldValue;
 }
