@@ -64,9 +64,12 @@ function postcardBack(body: string): string {
 }
 
 const JUST_SOLD_FRONT = `<html><head><meta charset="UTF-8"><style>${BASE_STYLE}${POSTCARD_PAGE}
-  .photo { position: absolute; inset: 0; background: #ddd url('{{photo_url}}') center/cover no-repeat; }
+  .photo { position: absolute; top: 0; left: 0; width: 6.25in; height: 4.25in;
+          background-color: #ddd; background-image: url('{{photo_url}}');
+          background-position: center center; background-repeat: no-repeat;
+          -webkit-background-size: cover; background-size: cover; }
   .band { position: absolute; left: 0; right: 0; bottom: 0; padding: 0.22in 0.35in 0.3in;
-          background: linear-gradient(to top, rgba(0,0,0,0.78), rgba(0,0,0,0)); color: #fff; }
+          background-color: rgba(0,0,0,0.55); color: #fff; }
   .kicker { font-size: 10pt; letter-spacing: 0.22em; text-transform: uppercase; }
   .addr { font-size: 20pt; margin-top: 0.06in; }
   .price { font-size: 11pt; margin-top: 0.05in; opacity: 0.9; }
@@ -96,7 +99,9 @@ const JUST_SOLD_BACK = postcardBack(`
 
 const SELLER_FRONT = `<html><head><meta charset="UTF-8"><style>${BASE_STYLE}${POSTCARD_PAGE}
   body { background: #f4f1ea; }
-  .wrap { position: absolute; inset: 0.45in 0.5in; display: flex; flex-direction: column; justify-content: center; }
+  .wrap { position: absolute; top: 0.45in; right: 0.5in; bottom: 0.45in; left: 0.5in;
+         display: -webkit-box; -webkit-box-orient: vertical; -webkit-box-pack: center;
+         display: flex; flex-direction: column; justify-content: center; }
   .kicker { font-size: 9pt; letter-spacing: 0.22em; text-transform: uppercase; color: #6b5d45; }
   .h { font-size: 24pt; line-height: 1.12; margin-top: 0.1in; }
   .sub { font-size: 11pt; margin-top: 0.14in; line-height: 1.4; }
