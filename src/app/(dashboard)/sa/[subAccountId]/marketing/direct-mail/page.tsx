@@ -119,7 +119,7 @@ export default function DirectMailPage() {
           <p className="font-medium">Connect your Lob account to start.</p>
           <p className="mt-1 text-muted-foreground">
             Mail is printed and billed by Lob on your own account.{" "}
-            <Link className="text-primary underline" href={saPath("/dashboard/settings#direct-mail")}>
+            <Link className="text-primary underline" href={saPath("/dashboard/settings#dm-keys")}>
               Open Direct Mail settings
             </Link>
           </p>
