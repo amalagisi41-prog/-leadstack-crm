@@ -73,6 +73,7 @@ export function MetaAppSetupSection() {
               {[
                 { label: "Valid OAuth Redirect URI (Facebook Login → Settings)", value: info.meta.callbackUrl, name: "Redirect URI" },
                 { label: "Webhook callback URL (Webhooks → Page and Instagram)", value: info.meta.webhookUrl, name: "Webhook URL" },
+                { label: "Data deletion instructions URL (App settings → Basic)", value: `${new URL(info.meta.callbackUrl).origin}/data-deletion`, name: "Data deletion URL" },
               ].map((u) => (
                 <div key={u.name}>
                   <p className="mb-1 text-[11px] font-medium">{u.label}</p>
@@ -85,9 +86,20 @@ export function MetaAppSetupSection() {
                   </div>
                 </div>
               ))}
-              <p className="text-muted-foreground text-[11px]">
-                This one redirect URI covers every workspace — adding a workspace never needs a change in Meta.
-              </p>
+              <div className="rounded-md border bg-muted/20 p-3 text-[11px]">
+                <p className="font-medium text-foreground">Meta app dashboard checklist</p>
+                <p className="mt-1">
+                  In App settings → Basic, set App domain to <code>agentstackcrm.app</code>,
+                  Privacy Policy URL to <code>https://agentstackcrm.app/privacy</code>,
+                  and Data deletion instructions URL to the address above. In Facebook Login settings,
+                  turn on Web OAuth and add the redirect URI above. This single redirect URI covers every workspace.
+                </p>
+                <p className="mt-2">
+                  Add Facebook Login and Instagram business products. Set the Page and Instagram webhook
+                  to the URL above using the same verify token as Vercel. Request App Review and any
+                  required business verification before inviting regular customers.
+                </p>
+              </div>
             </div>
           )}
         </>
