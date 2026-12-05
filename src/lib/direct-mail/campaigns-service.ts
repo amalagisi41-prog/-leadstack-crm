@@ -173,7 +173,7 @@ export async function reviewCampaign(input: {
   let estimate: MailCostEstimate | null = null;
   let estimateError: string | null = null;
   if (!card) {
-    estimateError = "No Lob rate card is saved yet. Your agency owner needs to add Lob's current prices before mail can be priced.";
+    estimateError = "No Lob rate card is saved yet. Your agency owner can add Lob's current prices under Agency → Settings → Direct Mail rate card.";
   } else {
     const r = estimateCampaignCost({
       card,

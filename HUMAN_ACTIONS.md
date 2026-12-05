@@ -93,7 +93,7 @@ Full step-by-step for each is in CLAUDE.md's Onboarding Guide.
 
 ### Direct Mail pilot (Lob) — operator steps
 
-- **Rate card:** copy Lob's current published prices (per-piece by tier, monthly/annual mailing caps, US address-verification allowance + overage) into the Direct Mail rate card (`PUT /api/agency/direct-mail/rate-card`, agency owner). Re-copy whenever Lob changes its pricing page. No price ships in code.
+- **Rate card:** copy Lob's current published prices (per-piece by tier, monthly/annual mailing caps, US address-verification allowance + overage) into the Direct Mail rate card (Agency → Settings → Direct Mail rate card, as the pilot workspace's agency owner). Re-copy whenever Lob changes its pricing page. No price ships in code.
 - **Pilot allowlist:** set `DIRECT_MAIL_PILOT_SUB_ACCOUNT_IDS` to the pilot workspace's sub-account id, redeploy, then tick **Direct Mail (pilot)** in that sub-account's Manage dialog.
 - **The pilot workspace itself** creates its own Lob account, pastes its Test (and later Live) keys in Settings → Direct Mail, creates one webhook per environment in its Lob dashboard pointing at the URL shown there, and pastes each webhook's signing secret.
 - **Live sends during the pilot** need your approval of each exact total (the Approve button on the review step, agency owner only).
