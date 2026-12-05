@@ -41,6 +41,7 @@ import { listMemory } from "@/lib/assistant/memory-store";
 import {
   asksAboutDirectMail,
   asksToVerify,
+  claimConflicts,
   containsApiKey,
   directMailSetupContext,
   keyInChatRefusal,
@@ -260,6 +261,7 @@ export async function POST(request: Request) {
   let context = "";
   let currentTransfer: Partial<WebsiteTransferDoc> | null = null;
   let memory: MemoryEntry[] = [];
+  let dmConflicts: string[] = [];
   const subAccountId =
     typeof body.subAccountId === "string" && body.subAccountId.trim()
       ? body.subAccountId.trim()
@@ -303,6 +305,10 @@ export async function POST(request: Request) {
         const isAdmin = ["admin", "agencyOwner"].includes(String((access as { subAccountRole?: string }).subAccountRole));
         const liveCheck = isAdmin && asksToVerify(question) ? await liveCheckLobKeys(subAccountId) : null;
         context += directMailSetupContext(progress, { webhookUrl: directMailWebhookUrl(subAccountId), liveCheck });
+        dmConflicts = claimConflicts(question, progress);
+        if (dmConflicts.length) {
+          context += `\n\nTHE USER'S CLAIM DISAGREES WITH THE LIVE STATE: ${dmConflicts.join(" ")} The state wins. Do not repeat their claim as fact; the answer will open with this correction already, so continue from the real state.`;
+        }
       } catch (err) {
         console.warn("[assistant] direct mail state unavailable", err);
       }
@@ -442,13 +448,15 @@ Today's date: ${new Date().toISOString().slice(0, 10)}.`;
       if (a.type === "remember" && a.replacesId && !memory.some((m) => m.id === a.replacesId)) a.replacesId = null;
     }
     if (!parsed) {
-      const answer = cleanAssistantAnswer(result.text);
+      const raw = cleanAssistantAnswer(result.text);
+      const answer = dmConflicts.length ? `${dmConflicts.join("\n\n")}\n\n${raw}` : raw;
       return NextResponse.json({ answer, action: null, links: linksForAnswer(answer, subAccountId) });
     }
-    const answer =
+    const modelAnswer =
       typeof parsed.answer === "string" && parsed.answer.trim()
         ? cleanAssistantAnswer(parsed.answer).slice(0, 8000)
         : "I couldn't prepare that response. Please try asking another way.";
+    const answer = dmConflicts.length ? `${dmConflicts.join("\n\n")}\n\n${modelAnswer}` : modelAnswer;
     return NextResponse.json({
       answer,
       action: sanitizeZackAction(parsed.action),

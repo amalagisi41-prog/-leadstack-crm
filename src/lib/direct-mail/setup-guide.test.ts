@@ -106,3 +106,19 @@ describe("Zack's context", () => {
     expect(ctx).toMatch(/NEVER accept an API key/);
   });
 });
+
+describe("claims that disagree with the live state", () => {
+  const p = computeDirectMailSetup({ connected: true, testKeyLast4: "ab12", webhookVerified: true }, paths);
+  it("corrects a claim the state doesn't support", async () => {
+    const { claimConflicts } = await import("./setup-guide");
+    const out = claimConflicts("I already added the live key, can I send for real now?", p);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatch(/live key.*No Live key yet/i);
+  });
+  it("stays quiet for questions and for claims the state supports", async () => {
+    const { claimConflicts } = await import("./setup-guide");
+    expect(claimConflicts("How do I add the live key?", p)).toEqual([]);
+    expect(claimConflicts("I added the test key", p)).toEqual([]);
+    expect(claimConflicts("I've set up the webhook", p)).toEqual([]);
+  });
+});
