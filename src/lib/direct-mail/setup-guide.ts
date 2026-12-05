@@ -476,7 +476,7 @@ export function claimConflicts(question: string, p: DmSetupProgress): string[] {
  */
 /** The only correct description of where a proof is approved. */
 export const PROOF_SENTENCE =
-  "The proof is rendered by Lob but approved inside AgentStack, at step 5 of the campaign builder.";
+  "At step 5 of the campaign builder, approve the rendered proof inside AgentStack. Lob renders it; approval happens here.";
 
 /** A sentence that places proof approval in Lob (it happens in AgentStack). */
 const PROOF_IN_LOB =
@@ -494,10 +494,7 @@ export function finishDirectMailAnswer(conflicts: string[], answer: string): str
     .map((line) => {
       if (!/proof/i.test(line) || !line.match(PROOF_IN_LOB)?.some((m) => /proof|approv/i.test(m))) return line;
       if (!/approv\w*[^\n]*\bLob\b|\bLob\b[^\n]*approv/i.test(line)) return line;
-      const marker = line.match(/^\s*(?:\d+\.|[-*])\s+/)?.[0] ?? "";
-      if (proofFixed) return null;
-      proofFixed = true;
-      return marker ? `${marker}**Approve the proof in AgentStack** — ${PROOF_SENTENCE}` : PROOF_SENTENCE;
+      if (proofFixed) return null;\n      proofFixed = true;\n      return PROOF_SENTENCE;
     })
     .filter((l): l is string => l !== null)
     .join("\n");
