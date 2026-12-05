@@ -277,6 +277,46 @@ export interface MetaSecrets {
   userTokenObtainedAt?: number;
 }
 
+/**
+ * A connect that found more than one Page waits here (server-only) while the
+ * admin chooses which Page this workspace uses. Expires after 15 minutes;
+ * nothing is connected until the choice is made.
+ */
+export const META_PENDING_SECRET = "metaPending";
+export const META_PENDING_TTL_MS = 15 * 60 * 1000;
+
+export interface MetaPendingConnection {
+  uid: string;
+  userAccessToken: string;
+  pages: Array<{
+    id: string;
+    name: string;
+    accessToken: string;
+    instagramBusinessAccountId: string | null;
+    instagramUsername: string | null;
+  }>;
+  grantedScopes: string[];
+  declinedScopes: string[];
+  capabilities: { inbox: boolean; publish: boolean };
+  createdAt: number;
+}
+
+export async function writeMetaPending(subAccountId: string, pending: MetaPendingConnection): Promise<void> {
+  await secretRef(subAccountId, META_PENDING_SECRET).set(pending);
+}
+
+/** The pending choice, or null when there is none or it has expired. */
+export async function loadMetaPending(subAccountId: string, now = Date.now()): Promise<MetaPendingConnection | null> {
+  const snap = await secretRef(subAccountId, META_PENDING_SECRET).get();
+  const data = snap.data() as MetaPendingConnection | undefined;
+  if (!data || typeof data.createdAt !== "number" || now - data.createdAt > META_PENDING_TTL_MS) return null;
+  return data;
+}
+
+export async function clearMetaPending(subAccountId: string): Promise<void> {
+  await secretRef(subAccountId, META_PENDING_SECRET).delete();
+}
+
 export async function writeMetaSecrets(
   subAccountId: string,
   secrets: MetaSecrets,

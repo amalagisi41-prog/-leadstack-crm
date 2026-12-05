@@ -8,6 +8,7 @@ import { CreditCard } from "lucide-react";
 import { OnboardingVideosSection } from "@/components/agency/onboarding-videos-section";
 import { MessagingSection } from "@/components/agency/messaging-section";
 import { DirectMailRateCardSection } from "@/components/agency/direct-mail-rate-card-section";
+import { MetaAppSetupSection } from "@/components/agency/meta-app-setup-section";
 import { SeedDemoSection } from "@/components/agency/seed-demo-section";
 import { PasswordSection } from "@/components/settings/password-section";
 import { LANDING_VARIANT } from "@/config/landing";
@@ -65,6 +66,8 @@ export default function AgencySettingsPage() {
           buttons on the new-agent dashboard checklist. Agency-wide (recorded
           once, shown to every sub-account). */}
       <OnboardingVideosSection />
+
+      <MetaAppSetupSection />
 
       {/* Read-only view of the shared (env-var) Twilio + Resend senders, so the
           owner can see exactly what "agency-level" SMS/email resolves to. */}

@@ -44,3 +44,31 @@ export function metaCanPublish(
 ): boolean {
   return !!(cfg?.connected && cfg.capabilities?.publish);
 }
+
+/** Plain-language names for the Meta permissions AgentStack can request. */
+export const META_PERMISSION_LABELS: Record<string, string> = {
+  pages_show_list: "See your list of Facebook Pages",
+  pages_read_engagement: "Read your Page's details",
+  business_management: "Find Pages managed in Business Manager",
+  instagram_basic: "See the Instagram account linked to your Page",
+  pages_messaging: "Send and receive Messenger messages",
+  pages_manage_metadata: "Receive new messages from your Page",
+  instagram_manage_messages: "Send and receive Instagram DMs",
+  pages_manage_posts: "Publish posts to your Page",
+  instagram_content_publish: "Publish posts to Instagram",
+};
+
+export function metaPermissionLabel(scope: string): string {
+  return META_PERMISSION_LABELS[scope] ?? scope;
+}
+
+/** Splits what we asked for into granted and declined, preserving order. */
+export function splitRequestedScopes(
+  requested: string[],
+  granted: Set<string>,
+): { grantedScopes: string[]; declinedScopes: string[] } {
+  return {
+    grantedScopes: requested.filter((s) => granted.has(s)),
+    declinedScopes: requested.filter((s) => !granted.has(s)),
+  };
+}

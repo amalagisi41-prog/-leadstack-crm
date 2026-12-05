@@ -6,6 +6,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { requireSubAccountAdmin } from "@/lib/auth/require-tenancy";
 import { unsubscribePageFromWebhook } from "@/lib/comms/meta";
 import {
+  clearMetaPending,
   deleteMetaSecrets,
   loadMetaSecrets,
 } from "@/lib/comms/sub-account-secrets";
@@ -50,6 +51,7 @@ export async function DELETE(
   // Clearing metaConfig alone would strand the token in the secrets
   // subcollection: invisible in the UI, still valid at Meta, still ours.
   await deleteMetaSecrets(id);
+  await clearMetaPending(id).catch(() => undefined);
 
   return NextResponse.json({ ok: true });
 }
