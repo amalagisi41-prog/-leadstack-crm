@@ -122,3 +122,22 @@ describe("claims that disagree with the live state", () => {
     expect(claimConflicts("I've set up the webhook", p)).toEqual([]);
   });
 });
+
+describe("Direct Mail answers are finished in code", () => {
+  it("states a correction once, even when the model repeats it", async () => {
+    const { finishDirectMailAnswer } = await import("./setup-guide");
+    const c = "You mentioned your Lob Live key is done, but AgentStack shows: No Live key yet.";
+    const out = finishDirectMailAnswer([c], `${c}\n\n${c} The state wins.\n\nAdd a payment method first.`);
+    expect(out.split(c)).toHaveLength(2);
+    expect(out).toMatch(/^You mentioned/);
+    expect(out).toContain("Add a payment method first.");
+  });
+  it("rewrites menu paths that don't exist", async () => {
+    const { finishDirectMailAnswer } = await import("./setup-guide");
+    expect(finishDirectMailAnswer([], "Open Connect & Set Up → Settings and paste the key.")).toBe(
+      "Open Workspace Settings → Direct Mail and paste the key.",
+    );
+    expect(finishDirectMailAnswer([], "Go to Settings → Direct Mail.")).toBe("Go to Workspace Settings → Direct Mail.");
+    expect(finishDirectMailAnswer([], "Go to Workspace Settings → Direct Mail.")).toBe("Go to Workspace Settings → Direct Mail.");
+  });
+});
