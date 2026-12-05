@@ -75,13 +75,46 @@ interface PublishCallbackResult {
 export async function publishCallback(
   input: PublishCallbackInput,
 ): Promise<PublishCallbackResult | null> {
+  const res = await publishCallbackDetailed(input);
+  return res.ok ? { messageId: res.messageId } : null;
+}
+
+export type PublishCallbackOutcome =
+  | { ok: true; messageId: string }
+  | { ok: false; reason: string };
+
+/**
+ * Strips anything credential-shaped out of an error message before it is
+ * stored or shown, and caps its length. QStash errors can echo request
+ * headers; a token must never reach Firestore or the UI.
+ */
+export function sanitizeQueueError(message: string): string {
+  return message
+    .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [redacted]")
+    .replace(/\b(ey[A-Za-z0-9_-]{10,}\.[A-Za-z0-9._-]+)\b/g, "[redacted]")
+    .replace(/(token|signing[_ ]?key|secret)(["'\s:=]+)[^\s"',}]+/gi, "$1$2[redacted]")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 300);
+}
+
+/**
+ * Same as publishCallback, but says WHY a publish failed instead of returning
+ * a bare null — so a caller can record the real cause rather than a generic
+ * "could not queue". The reason is sanitized and safe to store and display.
+ */
+export async function publishCallbackDetailed(
+  input: PublishCallbackInput,
+): Promise<PublishCallbackOutcome> {
   const client = getClient();
-  if (!client) return null;
+  if (!client) {
+    return { ok: false, reason: "QStash isn't configured on this deployment (QSTASH_TOKEN is not set)." };
+  }
 
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "");
   if (!baseUrl) {
     console.error("[qstash] NEXT_PUBLIC_APP_URL not set");
-    return null;
+    return { ok: false, reason: "NEXT_PUBLIC_APP_URL is not set on this deployment." };
   }
 
   try {
@@ -91,10 +124,11 @@ export async function publishCallback(
       delay: Math.max(0, Math.floor(input.delaySeconds)),
       deduplicationId: input.deduplicationId,
     });
-    return { messageId: res.messageId };
+    return { ok: true, messageId: res.messageId };
   } catch (err) {
     console.error("[qstash] publishCallback failed", err);
-    return null;
+    const raw = err instanceof Error ? err.message : String(err);
+    return { ok: false, reason: `QStash rejected the request: ${sanitizeQueueError(raw) || "no error message"}` };
   }
 }
 

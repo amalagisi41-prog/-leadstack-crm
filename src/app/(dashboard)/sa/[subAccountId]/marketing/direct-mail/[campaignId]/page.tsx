@@ -455,6 +455,26 @@ function CampaignStatus({ detail, reload }: { detail: Detail; reload: () => Prom
     }
   }
 
+  // Pieces that never reached our queue, so never reached Lob: safe to retry.
+  const queueFailures = detail.pieces.filter(isQueueFailurePiece);
+
+  async function retryQueue() {
+    setBusy(true);
+    try {
+      const res = await dmFetch<{ published: number; publishFailures: number; firstReason: string | null }>(
+        `/api/sub-accounts/${subAccountId}/direct-mail/campaigns/${c.id}/retry`,
+        { method: "POST" },
+      );
+      if (res.publishFailures === 0) toast.success(`Re-queued ${res.published} piece${res.published === 1 ? "" : "s"}.`);
+      else toast.error(res.firstReason ?? "Some pieces still couldn't be queued.");
+      await reload();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Retry failed.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-5">
       <header>
@@ -491,6 +511,22 @@ function CampaignStatus({ detail, reload }: { detail: Detail; reload: () => Prom
         <p className="mt-2 text-xs text-muted-foreground">Lob bills your own Lob account directly. Your Lob invoice is the final word.</p>
       </section>
 
+      {queueFailures.length > 0 && (
+        <section className="rounded-2xl border border-amber-300 bg-amber-50 p-5 text-sm text-amber-950 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-100">
+          <h2 className="font-semibold">
+            {queueFailures.length} piece{queueFailures.length === 1 ? "" : "s"} never reached Lob
+          </h2>
+          <p className="mt-1">
+            AgentStack couldn&apos;t hand {queueFailures.length === 1 ? "it" : "them"} to its sending queue, so nothing was
+            printed or charged. The reason is shown on each piece below. Once that&apos;s fixed, retry. A piece can never
+            print twice.
+          </p>
+          <Button className="mt-3" size="sm" onClick={() => void retryQueue()} disabled={busy}>
+            Retry {queueFailures.length === 1 ? "this piece" : `these ${queueFailures.length} pieces`}
+          </Button>
+        </section>
+      )}
+
       <section className="rounded-2xl border bg-card">
         <h2 className="border-b px-5 py-3 text-sm font-semibold">Pieces</h2>
         <table className="w-full text-sm">
@@ -507,7 +543,7 @@ function CampaignStatus({ detail, reload }: { detail: Detail; reload: () => Prom
                 <td className="px-3 py-2">
                   {STATUS_LABELS[p.status]}
                   {(p.error || p.skippedReason) && <div className="text-xs text-destructive">{p.error ?? p.skippedReason}</div>}
-                  {p.status === "failed" && <div className="text-xs text-muted-foreground">Fix the contact&apos;s address, then send it in a new campaign.</div>}
+                  {p.status === "failed" && !isQueueFailurePiece(p) && <div className="text-xs text-muted-foreground">Fix the contact&apos;s address, then send it in a new campaign.</div>}
                 </td>
                 <td className="px-3 py-2 text-xs">
                   {p.events.map((e, i) => (
@@ -557,4 +593,10 @@ function Stat({ label, value }: { label: string; value: number }) {
       <div className="mt-1 text-2xl font-semibold">{value}</div>
     </div>
   );
+}
+
+/** Client mirror of isQueueFailure() in campaigns-service (server-only). */
+function isQueueFailurePiece(p: { status: string; lobId: string | null; error: string | null; queueFailed?: boolean }): boolean {
+  if (p.status !== "failed" || p.lobId) return false;
+  return p.queueFailed === true || (p.error ?? "").startsWith("Could not queue this piece.");
 }
