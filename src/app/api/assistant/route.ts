@@ -43,6 +43,7 @@ import {
   asksToVerify,
   claimConflicts,
   containsApiKey,
+  finishDirectMailAnswer,
   directMailSetupContext,
   keyInChatRefusal,
   redactApiKeys,
@@ -262,6 +263,8 @@ export async function POST(request: Request) {
   let currentTransfer: Partial<WebsiteTransferDoc> | null = null;
   let memory: MemoryEntry[] = [];
   let dmConflicts: string[] = [];
+  let dmLinks: { label: string; href: string }[] = [];
+  let dmActive = false;
   const subAccountId =
     typeof body.subAccountId === "string" && body.subAccountId.trim()
       ? body.subAccountId.trim()
@@ -304,10 +307,18 @@ export async function POST(request: Request) {
         const progress = await loadDirectMailSetup(subAccountId, ws);
         const isAdmin = ["admin", "agencyOwner"].includes(String((access as { subAccountRole?: string }).subAccountRole));
         const liveCheck = isAdmin && asksToVerify(question) ? await liveCheckLobKeys(subAccountId) : null;
-        context += directMailSetupContext(progress, { webhookUrl: directMailWebhookUrl(subAccountId), liveCheck });
+        context += directMailSetupContext(progress, {
+          webhookUrl: directMailWebhookUrl(subAccountId),
+          liveCheck,
+          settingsPath: `/sa/${subAccountId}/dashboard/settings`,
+        });
+        dmActive = true;
+        dmLinks = [
+          { label: "Open Direct Mail settings", href: `/sa/${subAccountId}/dashboard/settings#direct-mail` },
+        ];
         dmConflicts = claimConflicts(question, progress);
         if (dmConflicts.length) {
-          context += `\n\nTHE USER'S CLAIM DISAGREES WITH THE LIVE STATE: ${dmConflicts.join(" ")} The state wins. Do not repeat their claim as fact; the answer will open with this correction already, so continue from the real state.`;
+          context += `\n\nTHE USER'S CLAIM DISAGREES WITH THE LIVE STATE: ${dmConflicts.join(" ")} The state wins. Do not repeat their claim as fact, and do not restate this correction: AgentStack prints it above your answer. Start directly with what to do next.`;
         }
       } catch (err) {
         console.warn("[assistant] direct mail state unavailable", err);
@@ -449,18 +460,18 @@ Today's date: ${new Date().toISOString().slice(0, 10)}.`;
     }
     if (!parsed) {
       const raw = cleanAssistantAnswer(result.text);
-      const answer = dmConflicts.length ? `${dmConflicts.join("\n\n")}\n\n${raw}` : raw;
-      return NextResponse.json({ answer, action: null, links: linksForAnswer(answer, subAccountId) });
+      const answer = dmActive ? finishDirectMailAnswer(dmConflicts, raw) : raw;
+      return NextResponse.json({ answer, action: null, links: [...dmLinks, ...linksForAnswer(answer, subAccountId)].slice(0, 3) });
     }
     const modelAnswer =
       typeof parsed.answer === "string" && parsed.answer.trim()
         ? cleanAssistantAnswer(parsed.answer).slice(0, 8000)
         : "I couldn't prepare that response. Please try asking another way.";
-    const answer = dmConflicts.length ? `${dmConflicts.join("\n\n")}\n\n${modelAnswer}` : modelAnswer;
+    const answer = dmActive ? finishDirectMailAnswer(dmConflicts, modelAnswer) : modelAnswer;
     return NextResponse.json({
       answer,
       action: sanitizeZackAction(parsed.action),
-      links: linksForAnswer(answer, subAccountId),
+      links: [...dmLinks, ...linksForAnswer(answer, subAccountId)].slice(0, 3),
     });
   } catch (err) {
     console.error("[assistant] LLM call failed", err);

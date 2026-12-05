@@ -372,7 +372,10 @@ const STATUS_WORD: Record<DmStepStatus, string> = {
   todo: "NOT DONE",
 };
 
-export function directMailSetupContext(p: DmSetupProgress, extra: { webhookUrl: string; liveCheck?: string | null }): string {
+export function directMailSetupContext(
+  p: DmSetupProgress,
+  extra: { webhookUrl: string; liveCheck?: string | null; settingsPath?: string },
+): string {
   const order: Record<DmSetupStepId, string> = {
     account: "a",
     payment: "b",
@@ -399,7 +402,7 @@ DONE: ${doneList.join("; ") || "nothing yet"}
 NOT DONE: ${notDone.join("; ") || "nothing — setup complete"}
 ${lines.join("\n")}
 Webhook URL for this workspace: ${extra.webhookUrl}
-${extra.liveCheck ? `Live check just run: ${extra.liveCheck}\n` : ""}Settings field anchors: Test/Live keys = Settings → Direct Mail (#dm-keys); webhook URL + secrets = #dm-webhook; return address = #dm-sender.
+${extra.liveCheck ? `Live check just run: ${extra.liveCheck}\n` : ""}Where things are in AgentStack: Workspace Settings (${extra.settingsPath ?? "the workspace Settings page"}), Admin tab, "Direct Mail" section. Keys field: ${extra.settingsPath ?? ""}#dm-keys; webhook URL and secrets: #dm-webhook; return address: #dm-sender. Call it "Workspace Settings → Direct Mail" — never "Connect & Set Up → Settings". Campaigns: Marketing → Direct Mail. The proof is shown inside AgentStack (campaign step 5, "Lob proof"), rendered by Lob.
 --- END DIRECT MAIL STATE ---
 
 DIRECT MAIL WALKTHROUGH RULES (follow exactly when the user is setting up Direct Mail or asks about it):
@@ -464,4 +467,19 @@ export function claimConflicts(question: string, p: DmSetupProgress): string[] {
     out.push(`You mentioned your ${CLAIM_LABEL[id]} is done, but AgentStack shows: ${step.evidence}`);
   }
   return out;
+}
+
+/**
+ * Final pass on a Direct Mail answer, applied in code rather than trusted to
+ * the model: opens with each state correction exactly once (removing any
+ * copy the model repeated), and rewrites menu paths that don't exist.
+ */
+export function finishDirectMailAnswer(conflicts: string[], answer: string): string {
+  let body = answer
+    .replace(/\bConnect\s*&\s*Set\s*Up\s*(?:→|->|>)\s*Settings\b/gi, "Workspace Settings → Direct Mail")
+    .replace(/\bSettings\s*(?:→|->|>)\s*Direct Mail\b/g, "Workspace Settings → Direct Mail")
+    .replace(/\bWorkspace Workspace Settings\b/g, "Workspace Settings");
+  for (const c of conflicts) body = body.split(c).join("");
+  body = body.replace(/^\s*The state wins\.?\s*/i, "").replace(/\n{3,}/g, "\n\n").trim();
+  return conflicts.length ? `${conflicts.join("\n\n")}\n\n${body}` : body;
 }
