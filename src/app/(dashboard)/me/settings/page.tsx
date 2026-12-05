@@ -284,7 +284,7 @@ export default function MySettingsPage() {
           ))}
         </div>
 
-        <div className="mt-4 flex items-center justify-between gap-3 rounded-lg border bg-background p-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mt-4 rounded-lg border bg-background p-4">
           <p className="text-xs text-muted-foreground">
             Push notifications show up in-app or in your browser when that
             device allows them.

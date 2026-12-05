@@ -83,7 +83,60 @@ export default function SubAccountsListPage() {
         )}
       </div>
 
-      <section className="overflow-hidden rounded-2xl border bg-card">
+      {/* Phone: one card per sub-account so both actions stay on screen
+          (the table pushed "Features & access" and "Open dashboard" off the
+          right edge at phone width). */}
+      <section className="space-y-3 md:hidden" data-testid="sub-accounts-cards">
+        {subs.length === 0 ? (
+          <div className="rounded-2xl border bg-card px-4 py-12 text-center text-sm text-muted-foreground">
+            <Building2 className="mx-auto mb-2 h-6 w-6" />
+            No sub-accounts yet.
+          </div>
+        ) : (
+          subs.map((s) => (
+            <article key={s.id} className="rounded-2xl border bg-card p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="font-medium break-words">{s.name}</p>
+                  <p className="mt-0.5 text-xs break-words text-muted-foreground">
+                    {s.accountNumber !== undefined ? `#${s.accountNumber} · ` : ""}
+                    {s.timezone}
+                  </p>
+                </div>
+                <span
+                  className={
+                    s.status === "active"
+                      ? "shrink-0 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-medium text-emerald-700 dark:text-emerald-400"
+                      : "shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-muted-foreground"
+                  }
+                >
+                  {s.status}
+                </span>
+              </div>
+              <div className="mt-3 flex flex-col gap-2">
+                <Link
+                  href={`/sa/${s.id}/dashboard`}
+                  className="inline-flex min-h-10 items-center justify-center rounded-lg border text-sm font-medium text-primary"
+                >
+                  Open dashboard →
+                </Link>
+                {isAgencyOwner && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-10 w-full"
+                    onClick={() => setManagingId(s.id)}
+                  >
+                    Features &amp; access
+                  </Button>
+                )}
+              </div>
+            </article>
+          ))
+        )}
+      </section>
+
+      <section className="hidden overflow-hidden rounded-2xl border bg-card md:block">
         <table className="w-full text-sm">
           <thead className="bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
             <tr>

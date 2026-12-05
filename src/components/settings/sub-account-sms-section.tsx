@@ -417,7 +417,7 @@ export function SubAccountSmsSection() {
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-[11px] text-muted-foreground">
               Saving validates the credentials with Twilio before they go live.
             </p>

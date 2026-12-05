@@ -158,6 +158,18 @@ export default function SettingsPage() {
     }
   }, []);
 
+  // Admin-tab deep links (#direct-mail, #zack-memory, #data-export) scroll to
+  // their section once the tab has rendered.
+  useEffect(() => {
+    if (settingsTab !== "admin") return;
+    const id = window.location.hash.slice(1);
+    if (!["direct-mail", "zack-memory", "data-export"].includes(id)) return;
+    const frame = window.requestAnimationFrame(() =>
+      document.getElementById(id)?.scrollIntoView({ block: "start" }),
+    );
+    return () => window.cancelAnimationFrame(frame);
+  }, [settingsTab]);
+
   useEffect(() => {
     if (settingsTab !== "messaging") return;
     const hashTarget =
@@ -334,6 +346,14 @@ export default function SettingsPage() {
         {/* ---------- Admin: contact, branding, plan, members, territories,
             calendar, payments, data ---------- */}
         <TabsContent value="admin" className="mt-6 space-y-6">
+          {/* The Admin tab is long; these jump links make the sections near
+              the bottom (Direct Mail especially) reachable on a phone. */}
+          <nav aria-label="On this page" className="bg-card flex flex-wrap gap-2 rounded-2xl border p-3 text-sm">
+            <span className="text-muted-foreground w-full text-xs font-medium sm:w-auto sm:self-center">Jump to:</span>
+            <a href="#zack-memory" className="hover:bg-muted rounded-full border px-3 py-1.5">Zack&apos;s memory</a>
+            <a href="#direct-mail" className="hover:bg-muted rounded-full border px-3 py-1.5">Direct Mail</a>
+            <a href="#data-export" className="hover:bg-muted rounded-full border px-3 py-1.5">Export data</a>
+          </nav>
           {/* Account contact — the human at the client this sub-account belongs to. */}
           <SubAccountContactSection />
 
@@ -426,12 +446,12 @@ export default function SettingsPage() {
               card above, which is about agencies billing their own clients).
               Extends the agency's live AgentStack subscription directly. */}
           <SubAccountAddOnsSection />
-          <div id="direct-mail">
+          <div id="direct-mail" className="scroll-mt-20">
             <SubAccountDirectMailSection />
           </div>
 
           {/* Data export */}
-          <section className="bg-card rounded-2xl border p-5">
+          <section id="data-export" className="bg-card scroll-mt-20 rounded-2xl border p-5">
             <div className="mb-4 flex items-center gap-2">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
                 <Download className="h-4 w-4" />

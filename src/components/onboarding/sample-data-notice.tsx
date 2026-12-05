@@ -98,12 +98,12 @@ export function SampleDataNotice({
 
   return (
     <>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-sm">
+      <div className="flex flex-col gap-2 rounded-lg border border-border bg-muted/40 px-3 py-2.5 text-sm sm:flex-row sm:items-center sm:gap-3">
         <Sparkles
-          className="size-4 shrink-0 text-muted-foreground"
+          className="hidden size-4 shrink-0 text-muted-foreground sm:block"
           aria-hidden
         />
-        <p className="min-w-0 flex-1 text-muted-foreground">
+        <p className="min-w-0 text-muted-foreground sm:flex-1">
           {message ?? (
             <>
               <span className="font-medium text-foreground">

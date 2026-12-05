@@ -500,7 +500,7 @@ function RevealPanel({
           Copy
         </Button>
       </div>
-      <div className="mt-3 flex items-center justify-between gap-2">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mt-3">
         <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
           <ShieldAlert className="h-3 w-3" />
           Store in your secret manager (1Password, Vercel env vars, Zapier

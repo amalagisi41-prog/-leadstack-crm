@@ -1646,7 +1646,7 @@ export function BusinessProfileForm() {
 
       {/* Sticky save bar */}
       <div className="bg-background/95 fixed inset-x-0 bottom-0 z-10 border-t px-4 py-3 backdrop-blur lg:left-64">
-        <div className="mx-auto flex max-w-4xl items-center justify-between gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mx-auto max-w-4xl">
           <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
             <Shield className="h-3.5 w-3.5" />
             Saved to your private workspace. Used only by your AI tools.

@@ -431,7 +431,7 @@ export function WebChatChannelSection() {
             )}
           </div>
 
-          <div className="flex items-center justify-between pt-2">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between pt-2">
             <p className="text-muted-foreground text-xs">
               Lifetime tokens used on Web Chat:{" "}
               <span className="text-foreground font-medium">
