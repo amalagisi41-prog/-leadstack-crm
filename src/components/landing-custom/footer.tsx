@@ -108,6 +108,14 @@ export function Footer({ brand }: { brand: ResolvedBrand }) {
                 </Link>
               </li>
               <li>
+                <Link
+                  href="/data-deletion"
+                  className="transition-colors hover:text-[#173B7A]"
+                >
+                  Data Deletion
+                </Link>
+              </li>
+              <li>
                 {/* Open-source notices need to be reachable: the Puck MIT
                     attribution is a license condition, not optional docs. */}
                 <Link
