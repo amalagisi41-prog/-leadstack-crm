@@ -494,7 +494,9 @@ export function finishDirectMailAnswer(conflicts: string[], answer: string): str
     .map((line) => {
       if (!/proof/i.test(line) || !line.match(PROOF_IN_LOB)?.some((m) => /proof|approv/i.test(m))) return line;
       if (!/approv\w*[^\n]*\bLob\b|\bLob\b[^\n]*approv/i.test(line)) return line;
-      if (proofFixed) return null;\n      proofFixed = true;\n      return PROOF_SENTENCE;
+      if (proofFixed) return null;
+      proofFixed = true;
+      return PROOF_SENTENCE;
     })
     .filter((l): l is string => l !== null)
     .join("\n");
