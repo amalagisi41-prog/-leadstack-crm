@@ -12,6 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/hooks/use-auth";
 import { useSubAccount } from "@/context/sub-account-context";
 import { dmFetch, usd } from "@/components/direct-mail/dm-api";
+import { ProofPanel, ProofPlaceholder, type ProofState } from "@/components/direct-mail/proof-panel";
 import { MAIL_TEMPLATES, MAIL_TEMPLATE_KEYS, renderPreview, type MailMergeVars } from "@/lib/direct-mail/templates";
 import { STATUS_LABELS } from "@/lib/direct-mail/status";
 import { subscribeToIdxListings } from "@/lib/firestore/idx-listings";
@@ -98,8 +99,11 @@ export default function DirectMailCampaignPage({ params }: { params: Promise<{ c
 function Builder({ detail, reload }: { detail: Detail; reload: () => Promise<void> }) {
   const router = useRouter();
   const { agencyRole } = useAuth();
-  const { subAccountId, subAccount, saPath } = useSubAccount();
+  const { subAccountId, subAccount, saPath, isAdmin } = useSubAccount();
   const c = detail.campaign;
+  const [proofState, setProofState] = useState<ProofState | null>(null);
+  // Bumped on every save so the proof gate re-checks the saved design.
+  const [savedVersion, setSavedVersion] = useState(0);
   const base = `/api/sub-accounts/${subAccountId}/direct-mail/campaigns/${c.id}`;
   const [name, setName] = useState(c.name);
   const [audienceKind, setAudienceKind] = useState<"all" | "tag">(c.audience.kind === "tag" ? "tag" : "all");
@@ -149,6 +153,7 @@ function Builder({ detail, reload }: { detail: Detail; reload: () => Promise<voi
     setBusy("save");
     try {
       await dmFetch(base, { method: "PATCH", body: payload() });
+      setSavedVersion((v) => v + 1);
       setReview(null);
       setConfirmed(false);
       setApprovedTotal(null);
@@ -176,6 +181,7 @@ function Builder({ detail, reload }: { detail: Detail; reload: () => Promise<voi
     }
   }
 
+  const proofApproved = proofState?.gate.approved === true;
   const chargedTotal = review?.estimate ? (env === "live" ? review.estimate.total : 0) : null;
   const needsPilotApproval = env === "live" && (approvedTotal === null || chargedTotal === null || Math.round(approvedTotal * 100) !== Math.round(chargedTotal * 100));
 
@@ -306,12 +312,26 @@ function Builder({ detail, reload }: { detail: Detail; reload: () => Promise<voi
       </section>
 
       <section className={step}>
-        <h2 className="font-semibold">4. Preview (one real record merged)</h2>
+        <h2 className="font-semibold">4. Layout preview (one real record merged)</h2>
+        <p className="text-xs text-muted-foreground">AgentStack&apos;s draft of the layout. Lob&apos;s own rendered proof is the next step.</p>
         <Proof templateKey={templateKey} vars={vars} />
       </section>
 
       <section className={step}>
-        <h2 className="font-semibold">5. Review cost and confirm</h2>
+        <h2 className="font-semibold">5. Lob proof (required before a live send)</h2>
+        <ProofPanel
+          subAccountId={subAccountId}
+          campaignId={c.id}
+          format={template.format}
+          isAdmin={isAdmin}
+          saveFirst={() => save(true)}
+          onChange={setProofState}
+          refreshKey={savedVersion}
+        />
+      </section>
+
+      <section className={step}>
+        <h2 className="font-semibold">6. Review cost and confirm</h2>
         <Button onClick={() => void runReview()} disabled={busy !== null}>
           {busy === "review" && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Review recipients and cost
         </Button>
@@ -348,6 +368,11 @@ function Builder({ detail, reload }: { detail: Detail; reload: () => Promise<voi
                   <label className="flex items-center gap-2"><input type="radio" checked={env === "test"} onChange={() => { setEnv("test"); setConfirmed(false); }} /> Test send (Lob renders proofs; nothing is printed, mailed, or charged)</label>
                   <label className={`flex items-center gap-2 ${liveKey ? "" : "opacity-50"}`}><input type="radio" disabled={!liveKey} checked={env === "live"} onChange={() => { setEnv("live"); setConfirmed(false); }} /> Live send (printed and mailed; Lob bills your account)</label>
                 </div>
+                {env === "live" && !proofApproved && (
+                  <div className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+                    Live send locked: {proofState?.gate.reason ?? "approve Lob's rendered proof in step 5 first."}
+                  </div>
+                )}
                 {env === "live" && needsPilotApproval && (
                   <div className="rounded-lg bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
                     Pilot rule: a live send needs the agency owner&apos;s approval of this exact total ({usd(review.estimate?.total)}).
@@ -364,7 +389,7 @@ function Builder({ detail, reload }: { detail: Detail; reload: () => Promise<voi
                       : `I confirm Lob will charge my Lob account an estimated ${usd(chargedTotal)} for this send.`}
                   </span>
                 </label>
-                <Button onClick={() => void submit()} disabled={!confirmed || busy !== null || (env === "live" && needsPilotApproval)}>
+                <Button onClick={() => void submit()} disabled={!confirmed || busy !== null || (env === "live" && (needsPilotApproval || !proofApproved))}>
                   {busy === "submit" && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />}
                   {env === "test" ? "Send test to Lob" : `Send ${review.sendable} pieces`}
                 </Button>
@@ -484,6 +509,11 @@ function CampaignStatus({ detail, reload }: { detail: Detail; reload: () => Prom
         </p>
       </header>
 
+      <section className="rounded-2xl border bg-card p-5 text-sm">
+        <h2 className="font-semibold">Proof</h2>
+        <SubmittedProof campaignId={c.id} format={c.format} isTest={isTest} />
+      </section>
+
       <div className="grid gap-3 sm:grid-cols-4">
         <Stat label="Pieces sent to Lob" value={c.totals.submitted} />
         <Stat label="Delivered" value={c.totals.delivered} />
@@ -599,4 +629,44 @@ function Stat({ label, value }: { label: string; value: number }) {
 function isQueueFailurePiece(p: { status: string; lobId: string | null; error: string | null; queueFailed?: boolean }): boolean {
   if (p.status !== "failed" || p.lobId) return false;
   return p.queueFailed === true || (p.error ?? "").startsWith("Could not queue this piece.");
+}
+
+/** Read-only proof on a submitted campaign: Lob's rendering + who approved it, or a labelled placeholder. */
+function SubmittedProof({ campaignId, format, isTest }: { campaignId: string; format: Campaign["format"]; isTest: boolean }) {
+  const { subAccountId } = useSubAccount();
+  const [state, setState] = useState<ProofState | null | undefined>(undefined);
+  useEffect(() => {
+    dmFetch<ProofState>(`/api/sub-accounts/${subAccountId}/direct-mail/campaigns/${campaignId}/proof`)
+      .then(setState)
+      .catch(() => setState(null));
+  }, [subAccountId, campaignId]);
+  if (state === undefined) return <p className="text-xs text-muted-foreground">Loading…</p>;
+  const proof = state?.proof?.status === "ready" ? state.proof : null;
+  if (!proof) {
+    return (
+      <div className="mt-2 space-y-2">
+        <ProofPlaceholder format={format} label={isTest ? "Test mode — no proof is rendered" : "No proof on file"} />
+        {isTest && (
+          <p className="text-xs text-muted-foreground">
+            This test send went out without a Lob proof. Before a live send, render and approve the proof in the campaign builder.
+          </p>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="mt-2 space-y-2">
+      <div className="flex flex-wrap gap-4">
+        {proof.pageImages.map((src, i) => (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img key={i} src={src} alt={`Lob proof page ${i + 1}`} className="rounded-lg border" style={{ maxWidth: 320 }} />
+        ))}
+      </div>
+      <p className="text-xs text-muted-foreground">
+        {state?.approval
+          ? `Approved by ${state.approval.approvedByEmail ?? "an admin"} on ${new Date(state.approval.approvedAt).toLocaleString()}.`
+          : "Rendered by Lob; not approved (test sends don't require approval)."}
+      </p>
+    </div>
+  );
 }

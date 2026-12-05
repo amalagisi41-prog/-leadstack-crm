@@ -153,6 +153,28 @@ export interface MailCostEstimate {
   avOveragePerRequest: number;
 }
 
+export interface MailProof {
+  /** Lob id of the Test-environment proof piece. */
+  lobId: string;
+  /** Design fingerprint the proof was rendered from. */
+  fingerprint: string;
+  status: "rendering" | "ready" | "failed";
+  /** Rendered page images: [front, back] for postcards, [page 1] for letters. */
+  pageImages: string[];
+  pdfUrl: string | null;
+  error: string | null;
+  createdAt: string;
+  renderedAt: string | null;
+}
+
+export interface MailProofApproval {
+  fingerprint: string;
+  lobProofId: string;
+  approvedByUid: string;
+  approvedByEmail: string | null;
+  approvedAt: string;
+}
+
 export interface MailCampaignDoc {
   id: string;
   agencyId: string;
@@ -178,6 +200,12 @@ export interface MailCampaignDoc {
   /** Live sends during the pilot also need the operator's approval of this
    *  exact total (recorded by the agency owner). */
   operatorApprovedTotal: number | null;
+  /** Lob's rendered proof of this design, made with the workspace's Test
+   *  key (never printed, mailed, or charged). Absent until requested. */
+  proof?: MailProof | null;
+  /** The user's approval of a specific rendered proof. A Live send is only
+   *  allowed when this matches the campaign's CURRENT design fingerprint. */
+  proofApproval?: MailProofApproval | null;
   /** Sum of rate-card prices recorded per submitted piece (the ledger). */
   ledgerTotal: number;
   /** ledgerTotal − confirmedTotal, surfaced, never silently absorbed. */

@@ -121,6 +121,9 @@ export function SubAccountDirectMailSection() {
             Fulfilled by Lob. Postcards and letters are printed, mailed, and billed by Lob on{" "}
             <strong>your own Lob account</strong>. Lob charges you directly; we never add a markup or bill you for mail.
           </p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Direct Mail mails through your own Lob account. If you use another mail service today, it stays separate — there&apos;s no import or connection for other vendors.
+          </p>
         </div>
         {config.connected && (
           <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600">

@@ -159,3 +159,51 @@ export async function createLobPiece(apiKey: string, input: CreatePieceInput): P
     },
   });
 }
+
+export interface LobRendering {
+  /** Signed link to the rendered PDF (Lob re-signs it on every GET). */
+  pdfUrl: string | null;
+  /** Large thumbnail per page: [front, back] for a postcard, [page 1, …] for a letter. */
+  pageImages: string[];
+}
+
+/** Reads a postcard or letter back to get Lob's rendered proof links. */
+export async function getLobRendering(apiKey: string, format: MailFormat, id: string): Promise<LobRendering> {
+  const path = format === "postcard_4x6" ? `/postcards/${encodeURIComponent(id)}` : `/letters/${encodeURIComponent(id)}`;
+  const r = await lobFetch<{ url?: string | null; thumbnails?: Array<{ large?: string; medium?: string }> }>(apiKey, path, {
+    method: "GET",
+  });
+  return {
+    pdfUrl: r.url ?? null,
+    pageImages: (r.thumbnails ?? []).map((t) => t.large ?? t.medium ?? "").filter(Boolean),
+  };
+}
+
+/**
+ * Lob renders asynchronously: the links exist as soon as the piece is
+ * created, but the images 404 until rendering finishes. A link only counts as
+ * a proof once it actually serves an image.
+ */
+export async function lobImageIsReady(url: string): Promise<boolean> {
+  try {
+    const res = await fetch(url, { method: "GET", signal: AbortSignal.timeout(10_000) });
+    const type = res.headers.get("content-type") ?? "";
+    await res.body?.cancel().catch(() => undefined);
+    return res.ok && type.startsWith("image/");
+  } catch {
+    return false;
+  }
+}
+
+/** Creates a TEST-environment piece purely to obtain Lob's rendered proof. */
+export async function createLobProofPiece(
+  testApiKey: string,
+  input: Omit<CreatePieceInput, "metadata"> & { campaignId: string },
+): Promise<{ id: string }> {
+  if (keyEnvironment(testApiKey) !== "test") {
+    // Belt and braces: a proof must never be created with a Live key.
+    throw new LobError("Proofs are rendered with your Lob Test key only.", 0, "not_test_key");
+  }
+  const { campaignId, ...rest } = input;
+  return createLobPiece(testApiKey, { ...rest, metadata: { agentstack_proof: campaignId } });
+}
