@@ -1,3 +1,4 @@
+import type { DmAttestation, DmConnectionError } from "@/lib/direct-mail/setup-guide";
 import type { FieldValue, Timestamp } from "firebase/firestore";
 
 /**
@@ -56,6 +57,15 @@ export interface DirectMailConfig {
   sender: MailAddress | null;
   connectedAt: Timestamp | FieldValue | null;
   updatedAt: Timestamp | FieldValue | null;
+  /** Setup steps AgentStack can't verify in Lob, confirmed by a person. */
+  setupAttestations?: { account?: DmAttestation | null; payment?: DmAttestation | null };
+  /** The most recent failed connection attempt, with its named cause. Cleared
+   *  for a field when that field next saves successfully. */
+  lastConnectionError?: DmConnectionError | null;
+  /** A webhook call reached us but its signature didn't match. */
+  lastWebhookProblem?: { code: "webhook_bad_signature"; at: string } | null;
+  /** Lob's dashboard Debugger reached the URL (proves the URL, not the secret). */
+  lastDebuggerEventAt?: string | null;
 }
 
 /** Server-only secrets doc at `subAccounts/{id}/secrets/lob`. */

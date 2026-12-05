@@ -1,0 +1,421 @@
+/**
+ * Direct Mail setup guide: ONE source of truth for the Lob onboarding steps,
+ * shared by Zack's guided walkthrough and the Settings checklist.
+ *
+ * Client-safe (no server imports). Status is derived from REAL workspace
+ * state wherever it can be. The two steps nothing can verify — creating the
+ * Lob account before a key exists, and adding a payment method in Lob — are
+ * only ever "confirmed by you", recorded with who confirmed and when, and
+ * labelled that way (never shown as verified).
+ */
+
+export type DmSetupStepId =
+  | "account"
+  | "payment"
+  | "test_key"
+  | "webhook"
+  | "test_campaign"
+  | "live_key";
+
+export type DmStepStatus = "done" | "confirmed" | "failed" | "waiting" | "todo";
+
+export interface DmAttestation {
+  byUid: string;
+  byEmail: string | null;
+  at: string;
+}
+
+export interface DmConnectionError {
+  field: "testApiKey" | "liveApiKey" | "testWebhookSecret" | "liveWebhookSecret";
+  code: DmFailureCode;
+  message: string;
+  at: string;
+}
+
+export type DmFailureCode =
+  | "key_has_spaces"
+  | "key_is_publishable"
+  | "key_wrong_environment"
+  | "key_unrecognised"
+  | "key_rejected"
+  | "live_needs_payment"
+  | "lob_unreachable"
+  | "webhook_bad_signature"
+  | "webhook_no_events"
+  | "secret_invalid";
+
+/** Everything the guide reads. All optional so legacy docs work. */
+export interface DmSetupInput {
+  connected?: boolean;
+  testKeyLast4?: string | null;
+  liveKeyLast4?: string | null;
+  testWebhookSecretSet?: boolean;
+  liveWebhookSecretSet?: boolean;
+  webhookVerified?: boolean;
+  senderSet?: boolean;
+  attestations?: { account?: DmAttestation | null; payment?: DmAttestation | null };
+  lastConnectionError?: DmConnectionError | null;
+  lastWebhookProblem?: { code: "webhook_bad_signature"; at: string } | null;
+  lastDebuggerEventAt?: string | null;
+  /** A Test campaign that actually reached Lob (≥1 piece submitted). */
+  testCampaignSentAt?: string | null;
+  /** When the first Test campaign was submitted, for the "no events" check. */
+  now?: number;
+}
+
+export interface DmStep {
+  id: DmSetupStepId;
+  title: string;
+  status: DmStepStatus;
+  /** One plain sentence on what the status is based on. */
+  evidence: string;
+  /** Exact clicks for this step. */
+  howTo: string[];
+  /** The specific fix when status is "failed". */
+  fix: string | null;
+  failureCode: DmFailureCode | null;
+  link: { label: string; href: string; external: boolean };
+}
+
+export interface DmSetupProgress {
+  steps: DmStep[];
+  /** First step that isn't done/confirmed, or null when all are. */
+  currentStepId: DmSetupStepId | null;
+  /** True when any step is failed — the only time escalation is offered. */
+  hasFailure: boolean;
+  testReady: boolean;
+}
+
+export const LOB_URLS = {
+  signup: "https://dashboard.lob.com/register",
+  apiKeys: "https://dashboard.lob.com/settings/api-keys",
+  paymentMethods: "https://dashboard.lob.com/billing/payments",
+  plans: "https://dashboard.lob.com/billing/editions",
+  webhooks: "https://dashboard.lob.com/webhooks",
+  eventLogs: "https://dashboard.lob.com/events",
+} as const;
+
+export const FAILURE_FIXES: Record<DmFailureCode, string> = {
+  key_has_spaces:
+    "The key had a space or line break inside it. In Lob → Settings → API Keys, click Copy next to the key, then paste it into the field without typing around it.",
+  key_is_publishable:
+    "That's a Publishable key. Use the key under \"Secret API Keys\" (the first section on Lob → Settings → API Keys), not \"Publishable API Keys\".",
+  key_wrong_environment:
+    "That key is for the other environment. Test keys start with test_ and go in the Test secret key field; Live keys start with live_ and go in the Live field.",
+  key_unrecognised:
+    "That doesn't look like a Lob secret key. On Lob → Settings → API Keys, under \"Secret API Keys\", click Copy next to the Test Environment key and paste it.",
+  key_rejected:
+    "Lob says the key isn't valid — it may have been regenerated. Copy the current key from Lob → Settings → API Keys and paste it again.",
+  live_needs_payment:
+    "Lob only lets Live keys send mail once a payment method is on file. Add one in Lob → Billing → Payment Methods, then save the Live key again.",
+  lob_unreachable:
+    "AgentStack couldn't reach Lob just now. Wait a minute and click Save again; nothing is wrong with your key.",
+  webhook_bad_signature:
+    "Lob is reaching your webhook URL, but the signing secret doesn't match. In Lob → Webhooks → Test, open the webhook, copy its signing secret, and paste it into \"Test webhook signing secret\" here. (A Live webhook's secret goes in the Live field.)",
+  webhook_no_events:
+    "A test piece reached Lob but no signed event came back. In Lob → Webhooks → Test (not Live, not Debugger), check the webhook's URL is exactly the one shown here and that the postcard and letter events are ticked.",
+  secret_invalid:
+    "That signing secret doesn't look right. Copy it from the webhook's page in Lob → Webhooks and paste it without spaces.",
+};
+
+const NO_EVENTS_AFTER_MS = 10 * 60 * 1000;
+
+function attestationText(a: DmAttestation): string {
+  const when = a.at ? new Date(a.at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }) : "earlier";
+  return `Confirmed by ${a.byEmail ?? "an admin"} on ${when}. AgentStack can't check this in Lob.`;
+}
+
+export function computeDirectMailSetup(input: DmSetupInput, paths: { settings: string; newCampaign: string }): DmSetupProgress {
+  const err = input.lastConnectionError ?? null;
+  const att = input.attestations ?? {};
+  const now = input.now ?? Date.now();
+  const testKey = Boolean(input.connected && input.testKeyLast4);
+  const liveKey = Boolean(input.liveKeyLast4);
+
+  const steps: DmStep[] = [];
+
+  // a. Account
+  steps.push({
+    id: "account",
+    title: "Create your Lob account",
+    status: testKey ? "done" : att.account ? "confirmed" : "todo",
+    evidence: testKey
+      ? "Verified: Lob accepted your Test key, so the account exists."
+      : att.account
+        ? attestationText(att.account)
+        : "Not started.",
+    howTo: [
+      "Open Lob's sign-up page and create an account with your business email.",
+      "It's your own Lob account. Lob bills you directly; AgentStack never adds a markup or bills you for mail.",
+      "The free Developer plan is enough to start.",
+    ],
+    fix: null,
+    failureCode: null,
+    link: { label: "Open Lob sign-up", href: LOB_URLS.signup, external: true },
+  });
+
+  // b. Payment method (only Lob can see it, so it's confirmed-by-you)
+  steps.push({
+    id: "payment",
+    title: "Add a payment method in Lob",
+    status: att.payment ? "confirmed" : "todo",
+    evidence: att.payment
+      ? attestationText(att.payment)
+      : "Not confirmed yet. Needed only before your first real (Live) send; Test sends are free.",
+    howTo: [
+      "In Lob, open Billing → Payment Methods and add a card or bank account.",
+      "It lives in Lob, not AgentStack, because Lob prints, mails and bills each piece to your own account.",
+      "Lob won't let Live keys send mail until a payment method is on file.",
+    ],
+    fix: null,
+    failureCode: null,
+    link: { label: "Open Lob Payment Methods", href: LOB_URLS.paymentMethods, external: true },
+  });
+
+  // c/d. Test key
+  const testErr = err && err.field === "testApiKey" ? err : null;
+  steps.push({
+    id: "test_key",
+    title: "Connect your Lob Test key",
+    status: testErr ? "failed" : testKey ? "done" : "todo",
+    evidence: testErr
+      ? `Last attempt failed: ${testErr.message}`
+      : testKey
+        ? `Verified: Lob accepted the Test key ending ${input.testKeyLast4}.`
+        : "No Test key saved yet.",
+    howTo: [
+      "In Lob, open Settings → API Keys.",
+      "Under \"Secret API Keys\", click Copy next to \"Test Environment\" (it starts with test_).",
+      "Paste it into \"Test secret key\" in AgentStack Settings → Direct Mail and click Save. Never paste keys into chat.",
+    ],
+    fix: testErr ? FAILURE_FIXES[testErr.code] : null,
+    failureCode: testErr?.code ?? null,
+    link: { label: "Open the Test key field", href: `${paths.settings}#dm-keys`, external: false },
+  });
+
+  // e. Webhook
+  const sigProblem = input.lastWebhookProblem?.code === "webhook_bad_signature" && !input.webhookVerified;
+  const secretErr = err && (err.field === "testWebhookSecret" || err.field === "liveWebhookSecret") ? err : null;
+  const sentAt = input.testCampaignSentAt ? Date.parse(input.testCampaignSentAt) : NaN;
+  const noEvents =
+    !input.webhookVerified &&
+    Boolean(input.testWebhookSecretSet) &&
+    Number.isFinite(sentAt) &&
+    now - sentAt > NO_EVENTS_AFTER_MS;
+  let webhookStatus: DmStepStatus = "todo";
+  let webhookEvidence = "No webhook signing secret saved yet.";
+  let webhookCode: DmFailureCode | null = null;
+  if (input.webhookVerified) {
+    webhookStatus = "done";
+    webhookEvidence = "Verified: a signed event from Lob arrived and matched your secret.";
+  } else if (secretErr) {
+    webhookStatus = "failed";
+    webhookCode = secretErr.code;
+    webhookEvidence = `Last attempt failed: ${secretErr.message}`;
+  } else if (sigProblem) {
+    webhookStatus = "failed";
+    webhookCode = "webhook_bad_signature";
+    webhookEvidence = "Lob reached your webhook URL, but the signature didn't match the saved secret.";
+  } else if (noEvents) {
+    webhookStatus = "failed";
+    webhookCode = "webhook_no_events";
+    webhookEvidence = "Your test piece reached Lob more than 10 minutes ago, but no signed event has arrived.";
+  } else if (input.testWebhookSecretSet) {
+    webhookStatus = "waiting";
+    webhookEvidence = input.lastDebuggerEventAt
+      ? "Secret saved, and Lob's Debugger reached your URL. Debugger samples can't verify your secret; the first real event arrives when you send the test campaign."
+      : "Secret saved. Waiting for the first signed event from Lob, which arrives when you send the test campaign.";
+  }
+  steps.push({
+    id: "webhook",
+    title: "Add the webhook in Lob",
+    status: webhookStatus,
+    evidence: webhookEvidence,
+    howTo: [
+      "In Lob, open Webhooks, choose the Test tab, and click Create.",
+      "Paste your AgentStack webhook URL (shown in Settings → Direct Mail) into the Webhook URL field.",
+      "Tick the postcard and letter events listed in Settings → Direct Mail, then save.",
+      "Open the webhook you just made, copy its signing secret, and paste it into \"Test webhook signing secret\" in AgentStack. Save.",
+    ],
+    fix: webhookCode ? FAILURE_FIXES[webhookCode] : null,
+    failureCode: webhookCode,
+    link: { label: "Open the webhook section", href: `${paths.settings}#dm-webhook`, external: false },
+  });
+
+  // f. Test campaign
+  steps.push({
+    id: "test_campaign",
+    title: "Send a $0 test campaign",
+    status: input.testCampaignSentAt ? "done" : "todo",
+    evidence: input.testCampaignSentAt
+      ? "Verified: a Test campaign reached Lob."
+      : !input.senderSet
+        ? "Add your return address in Settings → Direct Mail first."
+        : "No test campaign sent yet.",
+    howTo: [
+      "Open Marketing → Direct Mail and click \"New mail campaign\".",
+      "Pick a template, choose a contact with a full mailing address, and fill the property details.",
+      "In step 6, review the cost, choose Test send, tick the confirmation and click \"Send test to Lob\".",
+      "Test mode never prints, mails or charges. Lob renders a real proof, and delivery tracking after \"Submitted\" can be simulated with MOCK events.",
+    ],
+    fix: null,
+    failureCode: null,
+    link: { label: "Start a test campaign", href: paths.newCampaign, external: false },
+  });
+
+  // g. Live key
+  const liveErr = err && err.field === "liveApiKey" ? err : null;
+  steps.push({
+    id: "live_key",
+    title: "Connect your Lob Live key",
+    status: liveErr ? "failed" : liveKey ? "done" : "todo",
+    evidence: liveErr
+      ? `Last attempt failed: ${liveErr.message}`
+      : liveKey
+        ? `Verified: Lob accepted the Live key ending ${input.liveKeyLast4}.`
+        : "No Live key yet. Only needed for your first real send.",
+    howTo: [
+      "Make sure a payment method is on file in Lob first.",
+      "In Lob → Settings → API Keys, under \"Secret API Keys\", copy the Live Environment key (starts with live_).",
+      "Paste it into \"Live secret key\" in Settings → Direct Mail and Save.",
+      "Before any live send, render Lob's proof in the campaign and approve it; live sends stay locked until you do.",
+    ],
+    fix: liveErr ? FAILURE_FIXES[liveErr.code] : null,
+    failureCode: liveErr?.code ?? null,
+    link: { label: "Open the Live key field", href: `${paths.settings}#dm-keys`, external: false },
+  });
+
+  const current = steps.find((s) => s.status !== "done" && s.status !== "confirmed") ?? null;
+  return {
+    steps,
+    currentStepId: current?.id ?? null,
+    hasFailure: steps.some((s) => s.status === "failed"),
+    testReady: testKey && Boolean(input.senderSet),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Key input checks (shared by the connection route and Zack's chat guard)
+// ---------------------------------------------------------------------------
+
+export type KeyCheck = { ok: true; key: string } | { ok: false; code: DmFailureCode; message: string };
+
+/** Validates a pasted Lob secret key for the given field, naming the exact problem. */
+export function checkKeyInput(env: "test" | "live", raw: string): KeyCheck {
+  const trimmed = raw.trim();
+  if (/\s/.test(trimmed)) return { ok: false, code: "key_has_spaces", message: "The key has a space or line break inside it." };
+  if (/^(test|live)_pub_/i.test(trimmed)) {
+    return { ok: false, code: "key_is_publishable", message: "That's a Publishable key, not a Secret key." };
+  }
+  const other = env === "test" ? "live" : "test";
+  if (new RegExp(`^${other}_[A-Za-z0-9]{10,}$`).test(trimmed)) {
+    return {
+      ok: false,
+      code: "key_wrong_environment",
+      message: `That's a ${other === "live" ? "Live" : "Test"} key in the ${env === "test" ? "Test" : "Live"} field.`,
+    };
+  }
+  if (!new RegExp(`^${env}_[A-Za-z0-9]{10,}$`).test(trimmed)) {
+    return {
+      ok: false,
+      code: "key_unrecognised",
+      message: `That doesn't look like a Lob ${env === "test" ? "Test" : "Live"} secret key (it should start with "${env}_").`,
+    };
+  }
+  return { ok: true, key: trimmed };
+}
+
+/** Maps Lob's response to verifying a key onto a named failure. */
+export function classifyLobKeyError(env: "test" | "live", status: number, message: string): { code: DmFailureCode; message: string } {
+  if (status === 0) return { code: "lob_unreachable", message: "Couldn't reach Lob." };
+  if (env === "live" && /payment|billing|credit card|us_verifications/i.test(message)) {
+    return { code: "live_needs_payment", message: `Lob needs a payment method before this Live key can send mail (${message}).` };
+  }
+  return { code: "key_rejected", message: `Lob didn't accept the ${env} key: ${message}` };
+}
+
+// ---------------------------------------------------------------------------
+// Keys in chat: never accepted
+// ---------------------------------------------------------------------------
+
+const KEY_PATTERN = /\b(?:test|live)_(?:pub_)?[A-Za-z0-9]{10,}\b|\bsk_(?:test|live)_[A-Za-z0-9]{10,}\b/g;
+export const REDACTED_KEY = "[API key removed]";
+
+export function containsApiKey(text: string): boolean {
+  KEY_PATTERN.lastIndex = 0;
+  return KEY_PATTERN.test(text) || text.includes(REDACTED_KEY);
+}
+
+export function redactApiKeys(text: string): string {
+  return text.replace(KEY_PATTERN, REDACTED_KEY);
+}
+
+export function keyInChatRefusal(settingsPath: string): string {
+  return [
+    "I can't take API keys in chat, so I haven't read, saved or used that one, and I've removed it from our conversation.",
+    "",
+    `Paste it into the **Test secret key** field instead: Workspace Settings → Direct Mail (${settingsPath}#dm-keys). That field checks the key with Lob and stores it securely; you'll only ever see the last 4 characters.`,
+    "",
+    "Reply here once you've clicked Save and I'll check the result.",
+  ].join("\n");
+}
+
+// ---------------------------------------------------------------------------
+// Zack context
+// ---------------------------------------------------------------------------
+
+const STATUS_WORD: Record<DmStepStatus, string> = {
+  done: "DONE (verified)",
+  confirmed: "DONE (confirmed by the user, not verifiable)",
+  failed: "FAILED",
+  waiting: "WAITING",
+  todo: "NOT DONE",
+};
+
+export function directMailSetupContext(p: DmSetupProgress, extra: { webhookUrl: string; liveCheck?: string | null }): string {
+  const order: Record<DmSetupStepId, string> = {
+    account: "a",
+    payment: "b",
+    test_key: "c/d",
+    webhook: "e",
+    test_campaign: "f",
+    live_key: "g",
+  };
+  const lines = p.steps.map((s) => {
+    const parts = [`${order[s.id]}. ${s.title}: ${STATUS_WORD[s.status]}. ${s.evidence}`];
+    if (s.id === p.currentStepId) {
+      parts.push(`   CURRENT STEP. Exact steps: ${s.howTo.join(" ")}`);
+      parts.push(`   Link: ${s.link.label} → ${s.link.href}`);
+    }
+    if (s.fix) parts.push(`   SPECIFIC FIX: ${s.fix}`);
+    return parts.join("\n");
+  });
+  return `
+
+--- DIRECT MAIL (LOB) SETUP: LIVE STATE (read just now) ---
+${lines.join("\n")}
+Webhook URL for this workspace: ${extra.webhookUrl}
+${extra.liveCheck ? `Live check just run: ${extra.liveCheck}\n` : ""}Settings field anchors: Test/Live keys = Settings → Direct Mail (#dm-keys); webhook URL + secrets = #dm-webhook; return address = #dm-sender.
+--- END DIRECT MAIL STATE ---
+
+DIRECT MAIL WALKTHROUGH RULES (follow exactly when the user is setting up Direct Mail or asks about it):
+- This state is live and wins over anything else. Never recite a generic script when it covers the question.
+- Guide ONE step at a time: the CURRENT STEP only, as short numbered clicks with its link, then end by asking them to reply when it's done. Do not describe later steps unless asked.
+- Don't advance until the state shows the step done. For steps a and b, which AgentStack can't check, ask them to tick "I've done this" on the Direct Mail checklist in Settings.
+- If the user says a step is done but the state above disagrees, say so plainly and quote what the state shows.
+- Report results exactly as the state shows them: "connected" only when it says Verified; otherwise give the exact failure. Never guess.
+- For a FAILED step, give its SPECIFIC FIX word for word. Only if they say the fix didn't work, point them to "Still stuck? Contact support" on the checklist, which sends support this setup state.
+- NEVER accept an API key or signing secret in chat. Keys go only in the Settings fields.
+- Test mode: never prints, mails or charges. Lob renders a real proof in Test. Tracking after "Submitted" is simulated with MOCK events.
+- Live sends: need the Live key, a payment method in Lob, and an approved Lob proof of the exact design. Live stays locked until the proof is approved.
+- Plan: tell them to pick the plan in Settings → Direct Mail that matches Lob → Billing → Plans & Usage. AgentStack can't read their Lob plan.`;
+}
+
+export function asksAboutDirectMail(question: string, currentPath: string): boolean {
+  return /direct[- ]?mail|\blob\b|postcard|letter|mailer|webhook|test key|live key|api key/i.test(question) ||
+    /\/marketing\/direct-mail|settings#direct-mail/.test(currentPath);
+}
+
+export function asksToVerify(question: string): boolean {
+  return /\b(verify|check|test|is it|am i|did it|connected|working|done)\b/i.test(question);
+}

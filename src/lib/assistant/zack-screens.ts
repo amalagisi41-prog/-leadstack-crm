@@ -43,6 +43,7 @@ export const ZACK_SCREENS: readonly ZackScreen[] = [
   { label: "Broadcasts", group: "Marketing", path: "/broadcasts" },
   { label: "Social Planner", group: "Marketing", path: "/social" },
   { label: "Ad Spend & Billing", group: "Marketing", path: "/marketing/ad-spend" },
+  { label: "Direct Mail", group: "Marketing", path: "/marketing/direct-mail", inSidebar: false },
 
   { label: "Calendar", group: "Grow My Business", path: "/calendar" },
   { label: "Booking", group: "Grow My Business", path: "/booking", aliases: ["booking page"] },
