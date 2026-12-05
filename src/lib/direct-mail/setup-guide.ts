@@ -390,16 +390,22 @@ export function directMailSetupContext(p: DmSetupProgress, extra: { webhookUrl: 
     if (s.fix) parts.push(`   SPECIFIC FIX: ${s.fix}`);
     return parts.join("\n");
   });
+  const doneList = p.steps.filter((s) => s.status === "done" || s.status === "confirmed").map((s) => s.title);
+  const notDone = p.steps.filter((s) => s.status !== "done" && s.status !== "confirmed").map((s) => `${s.title} (${STATUS_WORD[s.status]})`);
   return `
 
 --- DIRECT MAIL (LOB) SETUP: LIVE STATE (read just now) ---
+DONE: ${doneList.join("; ") || "nothing yet"}
+NOT DONE: ${notDone.join("; ") || "nothing — setup complete"}
 ${lines.join("\n")}
 Webhook URL for this workspace: ${extra.webhookUrl}
 ${extra.liveCheck ? `Live check just run: ${extra.liveCheck}\n` : ""}Settings field anchors: Test/Live keys = Settings → Direct Mail (#dm-keys); webhook URL + secrets = #dm-webhook; return address = #dm-sender.
 --- END DIRECT MAIL STATE ---
 
 DIRECT MAIL WALKTHROUGH RULES (follow exactly when the user is setting up Direct Mail or asks about it):
-- This state is live and wins over anything else. Never recite a generic script when it covers the question.
+- This state is live and wins over anything else, including what the user says. Never recite a generic script when it covers the question.
+- Describe progress only with the DONE / NOT DONE lists above. Never summarise as a range ("a through f") and never mark a step done that is in NOT DONE.
+- Use only the clicks and labels given in "Exact steps"; don't invent button names.
 - Guide ONE step at a time: the CURRENT STEP only, as short numbered clicks with its link, then end by asking them to reply when it's done. Do not describe later steps unless asked.
 - Don't advance until the state shows the step done. For steps a and b, which AgentStack can't check, ask them to tick "I've done this" on the Direct Mail checklist in Settings.
 - If the user says a step is done but the state above disagrees, say so plainly and quote what the state shows.
@@ -418,4 +424,44 @@ export function asksAboutDirectMail(question: string, currentPath: string): bool
 
 export function asksToVerify(question: string): boolean {
   return /\b(verify|check|test|is it|am i|did it|connected|working|done)\b/i.test(question);
+}
+
+// ---------------------------------------------------------------------------
+// When the user's claim and the real state disagree, the state wins — said
+// deterministically, not left to the model.
+// ---------------------------------------------------------------------------
+
+const CLAIM_VERB = /\b(added|connected|pasted|saved|put in|entered|done|finished|set up|created|sent|verified|already)\b/i;
+const CLAIM_LABEL: Record<DmSetupStepId, string> = {
+  account: "Lob account",
+  payment: "Lob payment method",
+  test_key: "Lob Test key",
+  webhook: "Lob webhook",
+  test_campaign: "test campaign",
+  live_key: "Lob Live key",
+};
+const CLAIM_TOPICS: Array<[DmSetupStepId, RegExp]> = [
+  ["live_key", /\blive (?:secret )?key\b/i],
+  ["test_key", /\btest (?:secret )?key\b/i],
+  ["payment", /\b(payment|card|billing)\b/i],
+  ["webhook", /\bwebhook\b/i],
+  ["test_campaign", /\btest (?:campaign|send|postcard|mail)\b/i],
+  ["account", /\blob account\b|\bsigned up\b|\bcreated (?:my|an|the) account\b/i],
+];
+
+/** One plain sentence per claimed step the real state doesn't show as done. */
+export function claimConflicts(question: string, p: DmSetupProgress): string[] {
+  // A claim is first-person and in the past ("I already added…", "I've set up…"),
+  // not a how-to question ("how do I add…").
+  if (!CLAIM_VERB.test(question)) return [];
+  if (!/\b(i|i've|ive|i'm|we|we've|already|just)\b/i.test(question)) return [];
+  if (/^\s*(how|where|what|can|should|do|does)\b/i.test(question) && !/\balready\b/i.test(question)) return [];
+  const out: string[] = [];
+  for (const [id, re] of CLAIM_TOPICS) {
+    if (!re.test(question)) continue;
+    const step = p.steps.find((s) => s.id === id);
+    if (!step || step.status === "done" || step.status === "confirmed") continue;
+    out.push(`You mentioned your ${CLAIM_LABEL[id]} is done, but AgentStack shows: ${step.evidence}`);
+  }
+  return out;
 }
