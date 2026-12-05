@@ -91,3 +91,25 @@ describe("proof rendering never uses a Live key", () => {
     fetchSpy.mockRestore();
   });
 });
+
+describe("fingerprint covers the template markup", () => {
+  it("changes when the template's HTML changes, so old approvals re-lock", async () => {
+    const { designFingerprint } = await import("./proof");
+    const tpl = await import("./templates");
+    const input = {
+      campaign: { templateKey: "just_sold_postcard", format: "postcard_4x6", landingUrl: "https://example.com/sold" },
+      vars: {} as never,
+      sender: null,
+    } as Parameters<typeof designFingerprint>[0];
+    const before = designFingerprint(input);
+    const t = (tpl.MAIL_TEMPLATES as Record<string, { front?: string }>).just_sold_postcard;
+    const orig = t.front;
+    t.front = `${orig}<!-- changed -->`;
+    try {
+      expect(designFingerprint(input)).not.toBe(before);
+    } finally {
+      t.front = orig;
+    }
+    expect(designFingerprint(input)).toBe(before);
+  });
+});
