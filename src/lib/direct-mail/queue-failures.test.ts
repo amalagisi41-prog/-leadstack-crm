@@ -47,6 +47,21 @@ describe("queue hand-off failures are explained, not hidden", () => {
     }
   });
 
+  it("names a token with stray text or line breaks in it", async () => {
+    vi.stubEnv("QSTASH_TOKEN", "eyJabc\n - generic: xyz");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.test");
+    const res = await publishCallbackDetailed(input);
+    expect(res).toEqual({ ok: false, reason: expect.stringContaining("spaces or line breaks") });
+    expect(publishJSON).not.toHaveBeenCalled();
+  });
+
+  it("never keeps any part of an echoed header value", () => {
+    const out = sanitizeQueueError('Headers.set: "Bearer eyJabc - generic: TlkYzU0" is an invalid header value.');
+    expect(out).not.toContain("TlkYzU0");
+    expect(out).not.toContain("eyJabc");
+    expect(out).toContain("invalid header value");
+  });
+
   it("redacts token-shaped values and caps length", () => {
     expect(sanitizeQueueError('token: "s3cr3t" failed')).not.toContain("s3cr3t");
     expect(sanitizeQueueError("x".repeat(1000)).length).toBeLessThanOrEqual(300);
