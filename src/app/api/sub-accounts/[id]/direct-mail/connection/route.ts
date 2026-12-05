@@ -5,7 +5,8 @@ import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { requireSubAccountAdmin } from "@/lib/auth/require-tenancy";
 import { requireDirectMailEnabled } from "@/lib/direct-mail/gate";
-import { keyEnvironment, last4, LobError, verifyLobKey } from "@/lib/direct-mail/lob-client";
+import { last4, LobError, verifyLobKey } from "@/lib/direct-mail/lob-client";
+import { checkKeyInput, classifyLobKeyError, FAILURE_FIXES, type DmConnectionError } from "@/lib/direct-mail/setup-guide";
 import { loadLobSecrets, writeLobSecrets } from "@/lib/comms/sub-account-secrets";
 import { LOB_TIERS } from "@/lib/direct-mail/rate-card";
 import type { DirectMailConfig, LobSecrets, LobTier, MailAddress } from "@/types/direct-mail";
@@ -115,24 +116,34 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   const next: DirectMailConfig = { ...current, updatedAt: FieldValue.serverTimestamp() };
   const secretPatch: Partial<LobSecrets> = {};
 
+  // A failed attempt is recorded with its named cause so the checklist and
+  // Zack can give the specific fix; the key itself is never stored or echoed.
+  const failWith = async (fieldName: DmConnectionError["field"], code: DmConnectionError["code"], message: string) => {
+    const lastConnectionError: DmConnectionError = { field: fieldName, code, message, at: new Date().toISOString() };
+    await getAdminDb()
+      .doc(`subAccounts/${subAccountId}`)
+      .update({ "directMailConfig.lastConnectionError": lastConnectionError, updatedAt: FieldValue.serverTimestamp() })
+      .catch(() => undefined);
+    return NextResponse.json({ error: `${message} ${FAILURE_FIXES[code]}`, code }, { status: 400 });
+  };
+
+  const savedFields: DmConnectionError["field"][] = [];
   for (const env of ["test", "live"] as const) {
     const field = `${env}ApiKey` as const;
     const raw = body[field];
     if (raw === undefined || raw === "") continue;
-    const key = typeof raw === "string" ? raw.trim() : "";
-    if (keyEnvironment(key) !== env) {
-      return NextResponse.json(
-        { error: `That doesn't look like a Lob ${env === "test" ? "Test" : "Live"} secret API key (it should start with "${env}_").` },
-        { status: 400 },
-      );
-    }
+    const checked = checkKeyInput(env, typeof raw === "string" ? raw : "");
+    if (!checked.ok) return failWith(field, checked.code, checked.message);
+    const key = checked.key;
     try {
       await verifyLobKey(key);
     } catch (err) {
-      const msg = err instanceof LobError ? err.message : "Lob rejected the key.";
-      return NextResponse.json({ error: `Lob didn't accept the ${env} key: ${msg}` }, { status: 400 });
+      const e = err instanceof LobError ? err : new LobError("Lob rejected the key.", 0, null);
+      const c = classifyLobKeyError(env, e.status, e.message);
+      return failWith(field, c.code, c.message);
     }
     secretPatch[field] = key;
+    savedFields.push(field);
     if (env === "test") next.testKeyLast4 = last4(key);
     else next.liveKeyLast4 = last4(key);
   }
@@ -142,10 +153,13 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
     const raw = body[field];
     if (raw === undefined || raw === "") continue;
     const secret = typeof raw === "string" ? raw.trim() : "";
-    if (secret.length < 8 || secret.length > 200) {
-      return NextResponse.json({ error: "That webhook signing secret doesn't look right." }, { status: 400 });
+    if (secret.length < 8 || secret.length > 200 || /\s/.test(secret)) {
+      return failWith(field, "secret_invalid", "That webhook signing secret doesn't look right.");
     }
     secretPatch[field] = secret;
+    savedFields.push(field);
+    // A new secret may fix a signature mismatch; re-check from the next event.
+    next.lastWebhookProblem = null;
     if (env === "test") next.testWebhookSecretSet = true;
     else next.liveWebhookSecretSet = true;
   }
@@ -169,6 +183,9 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
   }
 
   if (Object.keys(secretPatch).length) await writeLobSecrets(subAccountId, secretPatch);
+  if (next.lastConnectionError && savedFields.includes(next.lastConnectionError.field)) {
+    next.lastConnectionError = null;
+  }
 
   const secrets = await loadLobSecrets(subAccountId);
   next.connected = Boolean(secrets.testApiKey);
@@ -198,7 +215,12 @@ export async function DELETE(request: Request, ctx: { params: Promise<{ id: stri
   await getAdminDb()
     .doc(`subAccounts/${subAccountId}`)
     .update({
-      directMailConfig: { ...emptyConfig(), tier: keep?.tier ?? "developer", sender: keep?.sender ?? null },
+      directMailConfig: {
+        ...emptyConfig(),
+        tier: keep?.tier ?? "developer",
+        sender: keep?.sender ?? null,
+        setupAttestations: keep?.setupAttestations ?? {},
+      },
       updatedAt: FieldValue.serverTimestamp(),
     });
   return NextResponse.json({ ok: true });

@@ -39,6 +39,11 @@ export async function POST(request: Request, ctx: { params: Promise<{ subAccount
     !isReal && Boolean(secrets.testWebhookSecret) &&
     verifyLobSignature({ rawBody, signature, timestamp, secret: "secret" });
   if (!isReal && !isDebugger) {
+    // Someone reached this URL with a signature that doesn't match the saved
+    // secret: usually the wrong secret pasted. Recorded (at most every 10
+    // minutes) so setup can name the fix; only when a secret is saved, so an
+    // unconfigured workspace can't be written to by strangers.
+    if (real.length) await noteWebhookProblem(subAccountId);
     return NextResponse.json({ error: "Invalid signature" }, { status: 401 });
   }
 
@@ -62,12 +67,30 @@ export async function POST(request: Request, ctx: { params: Promise<{ subAccount
 
   const result = await applyLobEvent({ subAccountId, event, mock: isDebugger });
 
+  const ref = getAdminDb().doc(`subAccounts/${subAccountId}`);
   if (isReal) {
-    const ref = getAdminDb().doc(`subAccounts/${subAccountId}`);
     const sub = (await ref.get()).data();
-    if (sub?.directMailConfig && !sub.directMailConfig.webhookVerifiedAt) {
-      await ref.update({ "directMailConfig.webhookVerifiedAt": FieldValue.serverTimestamp() });
+    if (sub?.directMailConfig && (!sub.directMailConfig.webhookVerifiedAt || sub.directMailConfig.lastWebhookProblem)) {
+      await ref.update({
+        "directMailConfig.webhookVerifiedAt": sub.directMailConfig.webhookVerifiedAt ?? FieldValue.serverTimestamp(),
+        "directMailConfig.lastWebhookProblem": null,
+      });
     }
+  } else if (isDebugger) {
+    await ref.update({ "directMailConfig.lastDebuggerEventAt": new Date().toISOString() }).catch(() => undefined);
   }
   return NextResponse.json({ ok: true, ...result });
+}
+
+async function noteWebhookProblem(subAccountId: string): Promise<void> {
+  const ref = getAdminDb().doc(`subAccounts/${subAccountId}`);
+  try {
+    const prev = (await ref.get()).data()?.directMailConfig?.lastWebhookProblem as { at?: string } | null | undefined;
+    if (prev?.at && Date.now() - Date.parse(prev.at) < 10 * 60 * 1000) return;
+    await ref.update({
+      "directMailConfig.lastWebhookProblem": { code: "webhook_bad_signature", at: new Date().toISOString() },
+    });
+  } catch {
+    /* diagnostics only */
+  }
 }

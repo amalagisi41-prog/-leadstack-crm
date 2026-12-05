@@ -31,6 +31,7 @@ import type { ZackAction } from "@/lib/assistant/actions";
 import { cleanAssistantAnswer } from "@/lib/assistant/response";
 import type { ZackLink } from "@/lib/assistant/zack-screens";
 import { ZackMarkdown } from "@/components/assistant/zack-markdown";
+import { redactApiKeys } from "@/lib/direct-mail/setup-guide";
 
 /**
  * "Ask Zack" — the operator's AI assistant, available on every
@@ -164,7 +165,8 @@ export function AskAssistantPanel() {
       question: string,
       attachedFile: MediaAttachment | null = attachment
     ) => {
-      const q = question.trim();
+      // A pasted API key never leaves the browser or stays on screen.
+      const q = redactApiKeys(question.trim());
       if ((!q && !attachedFile) || thinking) return;
       const prompt = [
         q || "Please use the uploaded file for the current task.",

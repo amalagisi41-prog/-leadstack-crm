@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { dmFetch } from "@/components/direct-mail/dm-api";
+import { DirectMailSetupChecklist, DirectMailZackOffer } from "@/components/direct-mail/setup-checklist";
+import type { DmSetupProgress } from "@/lib/direct-mail/setup-guide";
 import type { DirectMailConfig, LobTier, MailAddress } from "@/types/direct-mail";
 
 /**
@@ -35,6 +37,10 @@ export function SubAccountDirectMailSection() {
   });
   const [tier, setTier] = useState<LobTier>("developer");
   const [sender, setSender] = useState<MailAddress>({ name: "", company: "", line1: "", line2: "", city: "", state: "", zip: "" });
+  // Bumped after every save attempt (success or failure) so the checklist
+  // re-reads the real state, including a just-recorded failure.
+  const [savedVersion, setSavedVersion] = useState(0);
+  const [setup, setSetup] = useState<DmSetupProgress | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -55,6 +61,14 @@ export function SubAccountDirectMailSection() {
     if (isAdmin && enabled) void load();
   }, [isAdmin, enabled, load]);
 
+  // Deep links from Zack and the checklist (#dm-keys, #dm-webhook, #dm-sender)
+  // land on content that loads after the page, so scroll once it exists.
+  useEffect(() => {
+    if (!config) return;
+    const hash = window.location.hash;
+    if (/^#(dm-[a-z]+|direct-mail)$/.test(hash)) document.querySelector(hash)?.scrollIntoView({ block: "center" });
+  }, [config]);
+
   if (!isAdmin || !enabled || !config) return null;
 
   async function save() {
@@ -70,6 +84,7 @@ export function SubAccountDirectMailSection() {
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not save.");
     } finally {
+      setSavedVersion((v) => v + 1);
       setBusy(false);
     }
   }
@@ -132,6 +147,11 @@ export function SubAccountDirectMailSection() {
         )}
       </header>
 
+      <div className="mb-6 space-y-3">
+        {(!config.connected || setup?.hasFailure) && <DirectMailZackOffer />}
+        <DirectMailSetupChecklist subAccountId={subAccountId} isAdmin={isAdmin} refreshKey={savedVersion} onProgress={setSetup} />
+      </div>
+
       <ol className="space-y-5 text-sm">
         <li>
           <p className="font-medium">1. Create or sign in to your Lob account</p>
@@ -143,8 +163,8 @@ export function SubAccountDirectMailSection() {
           </a>
         </li>
 
-        <li className="space-y-2">
-          <p className="font-medium">2. Paste your Lob secret API keys (Settings → API Keys in Lob)</p>
+        <li id="dm-keys" className="scroll-mt-24 space-y-2">
+          <p className="font-medium">2. Paste your Lob secret API keys (in Lob: Settings → API Keys → &quot;Secret API Keys&quot;, not Publishable)</p>
           <div className="grid gap-3 sm:grid-cols-2">
             {field("testApiKey", "Test secret key", "test_…", config.testKeyLast4)}
             {field("liveApiKey", "Live secret key (optional until your first real send)", "live_…", config.liveKeyLast4)}
@@ -152,10 +172,10 @@ export function SubAccountDirectMailSection() {
           <p className="text-xs text-muted-foreground">Keys are checked with Lob, then stored server-side only. You&apos;ll only ever see the last 4 characters.</p>
         </li>
 
-        <li className="space-y-2">
+        <li id="dm-webhook" className="scroll-mt-24 space-y-2">
           <p className="font-medium">3. Add one webhook in Lob so delivery updates come back here</p>
           <p className="text-muted-foreground">
-            In Lob, open Webhooks, choose Test (and later Live), click Create, paste this URL, and select the events below. Then paste that webhook&apos;s signing secret here. Lob doesn&apos;t let apps create webhooks for you.
+            In Lob, open Webhooks, choose the Test tab (and later Live; not Debugger), click Create, paste this URL into the Webhook URL field, and select the events below. Then paste that webhook&apos;s signing secret here. Lob doesn&apos;t let apps create webhooks for you.
           </p>
           <div className="flex items-center gap-2">
             <Input readOnly value={webhookUrl} className="font-mono text-xs" />
@@ -187,7 +207,7 @@ export function SubAccountDirectMailSection() {
           <p className="text-xs text-muted-foreground">Used for pricing and mailing caps. Change plans in your own Lob account; we never change it for you.</p>
         </li>
 
-        <li className="space-y-2">
+        <li id="dm-sender" className="scroll-mt-24 space-y-2">
           <p className="font-medium">5. Return address on every piece (your business, not ours)</p>
           <div className="grid gap-3 sm:grid-cols-2">
             {s("name", "Name (agent or team)")}

@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { useSubAccount } from "@/context/sub-account-context";
 import { dmFetch, usd } from "@/components/direct-mail/dm-api";
 import type { MailCampaignDoc } from "@/types/direct-mail";
+import { DirectMailZackOffer } from "@/components/direct-mail/setup-checklist";
 
 type CampaignRow = Omit<MailCampaignDoc, "createdAt" | "updatedAt" | "confirmedAt" | "submittedAt"> & {
   createdAt: string | null;
@@ -112,6 +113,7 @@ export default function DirectMailPage() {
         )}
       </header>
 
+      {!connected && isAdmin && <DirectMailZackOffer />}
       {!connected && (
         <div className="rounded-xl border border-amber-300/60 bg-amber-50 p-4 text-sm dark:bg-amber-950/20">
           <p className="font-medium">Connect your Lob account to start.</p>
