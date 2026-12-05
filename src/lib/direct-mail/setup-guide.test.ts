@@ -149,7 +149,7 @@ describe("Zack never places proof approval in Lob", () => {
       [],
       "2. Connect your Live key.\n3. **Get your proof approved by Lob** — When you create a Live campaign in AgentStack, Lob will render a proof. You'll approve it in Lob before mail prints.\n\nWhich step first?",
     );
-    expect(out).toContain(`3. **Approve the proof in AgentStack** — ${PROOF_SENTENCE}`);
+    expect(out).toContain(PROOF_SENTENCE);\n    expect(out).toContain("At step 5 of the campaign builder");\n    expect(out).not.toContain("3. **Approve");
     expect(out).not.toMatch(/approved by Lob/);
     expect(out).toContain(PROOF_SENTENCE);
     expect(out).not.toMatch(/approve it in Lob/);
