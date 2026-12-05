@@ -55,12 +55,35 @@ export async function requireDirectMailEnabled(subAccountId: string): Promise<Di
   return { ok: true, sub };
 }
 
+/** Deployment-wide default rate card (deployment operator only). */
 export const RATE_CARD_DOC = "system/directMailRateCard";
 
-/** The operator-maintained rate card, or null when none is saved / valid. */
-export async function loadRateCard(): Promise<DirectMailRateCard | null> {
-  const snap = await getAdminDb().doc(RATE_CARD_DOC).get();
+/**
+ * Per-agency rate card, edited by that agency's owner at Agency → Settings.
+ * Under the bring-your-own-Lob-account model each agency's workspaces pay
+ * Lob directly, so the agency that runs them keeps Lob's published prices
+ * current for its own cost reviews.
+ */
+export function agencyRateCardPath(agencyId: string): string {
+  return `agencies/${agencyId}/settings/directMailRateCard`;
+}
+
+async function readCard(path: string): Promise<DirectMailRateCard | null> {
+  const snap = await getAdminDb().doc(path).get();
   if (!snap.exists) return null;
   const v = validateRateCard(snap.data());
   return v.ok ? v.card : null;
+}
+
+/**
+ * The rate card a workspace's cost review uses: its agency's own card when
+ * one is saved, otherwise the deployment default, otherwise null (review
+ * then blocks with a named reason — never a guessed price).
+ */
+export async function loadRateCard(agencyId?: string | null): Promise<DirectMailRateCard | null> {
+  if (agencyId && /^[A-Za-z0-9_-]{1,128}$/.test(agencyId)) {
+    const own = await readCard(agencyRateCardPath(agencyId));
+    if (own) return own;
+  }
+  return readCard(RATE_CARD_DOC);
 }

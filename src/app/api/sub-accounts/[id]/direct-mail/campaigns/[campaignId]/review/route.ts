@@ -28,7 +28,7 @@ export async function POST(request: Request, ctx: Ctx) {
     sub: access.sub,
     subAccountId: access.subAccountId,
     campaign,
-    card: await loadRateCard(),
+    card: await loadRateCard(access.sub.agencyId),
   });
   await campaignsCol().doc(campaignId).update({
     estimate: review.estimate,

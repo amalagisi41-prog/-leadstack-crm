@@ -7,6 +7,7 @@ import { BrandingSection } from "@/components/agency/branding-section";
 import { CreditCard } from "lucide-react";
 import { OnboardingVideosSection } from "@/components/agency/onboarding-videos-section";
 import { MessagingSection } from "@/components/agency/messaging-section";
+import { DirectMailRateCardSection } from "@/components/agency/direct-mail-rate-card-section";
 import { SeedDemoSection } from "@/components/agency/seed-demo-section";
 import { PasswordSection } from "@/components/settings/password-section";
 import { LANDING_VARIANT } from "@/config/landing";
@@ -68,6 +69,10 @@ export default function AgencySettingsPage() {
       {/* Read-only view of the shared (env-var) Twilio + Resend senders, so the
           owner can see exactly what "agency-level" SMS/email resolves to. */}
       <MessagingSection />
+
+      {/* Lob prices for Direct Mail cost reviews (agency owner only; renders
+          nothing for anyone else). */}
+      <DirectMailRateCardSection />
 
       {/* Password change — user-level concern but mounted on both the
           agency-settings and sub-account-settings pages so it's reachable

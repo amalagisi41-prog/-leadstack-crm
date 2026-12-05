@@ -46,7 +46,7 @@ export async function POST(request: Request, ctx: Ctx) {
     sub: access.sub,
     subAccountId: access.subAccountId,
     campaign,
-    card: await loadRateCard(),
+    card: await loadRateCard(access.sub.agencyId),
   });
   if (review.blockers.length || !review.estimate) {
     return NextResponse.json({ error: review.blockers[0] ?? "This campaign isn't ready to send.", blockers: review.blockers }, { status: 422 });
