@@ -141,3 +141,24 @@ describe("Direct Mail answers are finished in code", () => {
     expect(finishDirectMailAnswer([], "Go to Workspace Settings → Direct Mail.")).toBe("Go to Workspace Settings → Direct Mail.");
   });
 });
+
+describe("Zack never places proof approval in Lob", () => {
+  it("rewrites the wrong claim to the exact sentence, keeping list structure", async () => {
+    const { finishDirectMailAnswer, PROOF_SENTENCE } = await import("./setup-guide");
+    const out = finishDirectMailAnswer(
+      [],
+      "2. Connect your Live key.\n3. **Get your proof approved by Lob** — When you create a Live campaign in AgentStack, Lob will render a proof. You'll approve it in Lob before mail prints.\n\nWhich step first?",
+    );
+    expect(out).toContain(`3. **Approve the proof in AgentStack** — ${PROOF_SENTENCE}`);
+    expect(out).not.toMatch(/approved by Lob/);
+    expect(out).toContain(PROOF_SENTENCE);
+    expect(out).not.toMatch(/approve it in Lob/);
+    expect(out.split(PROOF_SENTENCE)).toHaveLength(2);
+    expect(out).toContain("Which step first?");
+  });
+  it("leaves unrelated Lob sentences alone", async () => {
+    const { finishDirectMailAnswer } = await import("./setup-guide");
+    const t = "Lob won't let Live keys send mail until a payment method is on file.";
+    expect(finishDirectMailAnswer([], t)).toBe(t);
+  });
+});

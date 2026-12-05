@@ -402,7 +402,7 @@ DONE: ${doneList.join("; ") || "nothing yet"}
 NOT DONE: ${notDone.join("; ") || "nothing — setup complete"}
 ${lines.join("\n")}
 Webhook URL for this workspace: ${extra.webhookUrl}
-${extra.liveCheck ? `Live check just run: ${extra.liveCheck}\n` : ""}Where things are in AgentStack: Workspace Settings (${extra.settingsPath ?? "the workspace Settings page"}), Admin tab, "Direct Mail" section. Keys field: ${extra.settingsPath ?? ""}#dm-keys; webhook URL and secrets: #dm-webhook; return address: #dm-sender. Call it "Workspace Settings → Direct Mail" — never "Connect & Set Up → Settings". Campaigns: Marketing → Direct Mail. The proof is shown inside AgentStack (campaign step 5, "Lob proof"), rendered by Lob.
+${extra.liveCheck ? `Live check just run: ${extra.liveCheck}\n` : ""}Where things are in AgentStack: Workspace Settings (${extra.settingsPath ?? "the workspace Settings page"}), Admin tab, "Direct Mail" section. Keys field: ${extra.settingsPath ?? ""}#dm-keys; webhook URL and secrets: #dm-webhook; return address: #dm-sender. Call it "Workspace Settings → Direct Mail" — never "Connect & Set Up → Settings". Campaigns: Marketing → Direct Mail. About proofs, say exactly: "${PROOF_SENTENCE}" Never say the proof is approved in Lob or by Lob.
 --- END DIRECT MAIL STATE ---
 
 DIRECT MAIL WALKTHROUGH RULES (follow exactly when the user is setting up Direct Mail or asks about it):
@@ -474,12 +474,33 @@ export function claimConflicts(question: string, p: DmSetupProgress): string[] {
  * the model: opens with each state correction exactly once (removing any
  * copy the model repeated), and rewrites menu paths that don't exist.
  */
+/** The only correct description of where a proof is approved. */
+export const PROOF_SENTENCE =
+  "The proof is rendered by Lob but approved inside AgentStack, at step 5 of the campaign builder.";
+
+/** A sentence that places proof approval in Lob (it happens in AgentStack). */
+const PROOF_IN_LOB =
+  /[^.!?\n]*\b(?:approv\w*[^.!?\n]*\b(?:in|by|on|inside) Lob\b|Lob\b[^.!?\n]*\bapprov\w*)[^.!?\n]*[.!?]?/gi;
+
 export function finishDirectMailAnswer(conflicts: string[], answer: string): string {
   let body = answer
     .replace(/\bConnect\s*&\s*Set\s*Up\s*(?:→|->|>)\s*Settings\b/gi, "Workspace Settings → Direct Mail")
     .replace(/\bSettings\s*(?:→|->|>)\s*Direct Mail\b/g, "Workspace Settings → Direct Mail")
     .replace(/\bWorkspace Workspace Settings\b/g, "Workspace Settings");
   for (const c of conflicts) body = body.split(c).join("");
+  let proofFixed = false;
+  body = body
+    .split("\n")
+    .map((line) => {
+      if (!/proof/i.test(line) || !line.match(PROOF_IN_LOB)?.some((m) => /proof|approv/i.test(m))) return line;
+      if (!/approv\w*[^\n]*\bLob\b|\bLob\b[^\n]*approv/i.test(line)) return line;
+      const marker = line.match(/^\s*(?:\d+\.|[-*])\s+/)?.[0] ?? "";
+      if (proofFixed) return null;
+      proofFixed = true;
+      return marker ? `${marker}**Approve the proof in AgentStack** — ${PROOF_SENTENCE}` : PROOF_SENTENCE;
+    })
+    .filter((l): l is string => l !== null)
+    .join("\n");
   body = body.replace(/^\s*The state wins\.?\s*/i, "").replace(/\n{3,}/g, "\n\n").trim();
   return conflicts.length ? `${conflicts.join("\n\n")}\n\n${body}` : body;
 }
