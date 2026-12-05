@@ -314,7 +314,7 @@ export async function POST(request: Request) {
         });
         dmActive = true;
         dmLinks = [
-          { label: "Open Direct Mail settings", href: `/sa/${subAccountId}/dashboard/settings#direct-mail` },
+          { label: "Open Direct Mail settings", href: `/sa/${subAccountId}/dashboard/settings#dm-keys` },
         ];
         dmConflicts = claimConflicts(question, progress);
         if (dmConflicts.length) {
