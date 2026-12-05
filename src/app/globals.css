@@ -160,6 +160,24 @@
   html {
     @apply font-sans;
   }
+
+  /* Typography on every screen: headings even out their lines instead of
+     one long line and a stub; body copy avoids a lone word on its last line.
+     Left-aligned, natural breaks, no hyphenation. */
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+    hyphens: manual;
+  }
+  p,
+  li,
+  dd,
+  blockquote,
+  figcaption {
+    text-wrap: pretty;
+    hyphens: manual;
+  }
 }
 
 /* Marquee animation for logo bar */
@@ -290,4 +308,24 @@
 }
 .pr-safe {
   padding-right: env(safe-area-inset-right);
+}
+
+/* Phone type scale (below ~480px). Tailwind v4 text-* utilities read these
+   variables, so every display/headline size steps down one notch here
+   without touching any page. Headline leading 1.15–1.25, body ~1.5. */
+@media (max-width: 479px) {
+  :root {
+    --text-6xl: 3rem;
+    --text-6xl--line-height: 1.15;
+    --text-5xl: 2.25rem;
+    --text-5xl--line-height: 1.15;
+    --text-4xl: 1.875rem;
+    --text-4xl--line-height: 1.2;
+    --text-3xl: 1.5rem;
+    --text-3xl--line-height: 1.2;
+    --text-2xl: 1.3125rem;
+    --text-2xl--line-height: 1.25;
+    --text-base--line-height: 1.5;
+    --text-sm--line-height: 1.5;
+  }
 }
