@@ -199,7 +199,7 @@ export default function WebsitePage() {
             />
           ))}
 
-          <div className="flex items-center justify-between rounded-2xl border border-dashed bg-card/50 p-4">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between rounded-2xl border border-dashed bg-card/50 p-4">
             <p className="text-xs text-muted-foreground">
               {orderedSites.length} of {MAX_WEBSITES_PER_SUBACCOUNT} websites
               used.

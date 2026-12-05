@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { doc, onSnapshot } from "firebase/firestore";
 import { openAskAssistant } from "@/components/dashboard/ask-assistant-panel";
 import {
@@ -179,7 +179,15 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
   const unreadConversations = useUnreadConversationsCount();
   const { agencyRole, memberships, membershipsLoaded, loading } = useAuth();
   const agency = useAgency();
-  const activeSubId = activeSubAccountFromPath(pathname);
+  const pathSubId = activeSubAccountFromPath(pathname);
+  // Agency pages that are about one workspace (Setup = /agency/get-started)
+  // carry it as `?sa=`. Without reading it, Setup opened from CPG showed the
+  // first membership's (Artisan's) sidebar.
+  const [querySubId, setQuerySubId] = useState<string | null>(null);
+  const queryOk =
+    !!querySubId &&
+    (agencyRole === "owner" || memberships.some((m) => m.subAccountId === querySubId));
+  const activeSubId = pathSubId ?? (pathname?.startsWith("/agency") && queryOk ? querySubId : null);
   const subRoot = activeSubId ? `/sa/${activeSubId}` : null;
 
   const [broadcastsGate, setBroadcastsGate] = useState<boolean | null>(null);
@@ -251,6 +259,9 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
   return (
     <div className="pl-safe flex h-full min-h-0 flex-col bg-[#4F6F9F] text-white">
+      <Suspense fallback={null}>
+        <WorkspaceQueryReader onChange={setQuerySubId} />
+      </Suspense>
       {/* Logo / brand */}
       <div className="flex h-16 shrink-0 items-center border-b border-white/20 px-5">
         <Link href="/" className="flex items-center gap-2.5">
@@ -272,7 +283,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
 
       {/* Nav */}
       <nav
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-4 pb-8"
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-4 pb-16"
         onClick={(e) => {
           // Event delegation so the mobile Sheet drawer closes on any nav
           // link tap without threading an onNavigate prop through every
@@ -432,6 +443,16 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </div>
     </div>
   );
+}
+
+/** Reports `?sa=` so the sidebar keeps the workspace an agency page is about. */
+function WorkspaceQueryReader({ onChange }: { onChange: (sa: string | null) => void }) {
+  const params = useSearchParams();
+  const sa = params?.get("sa") ?? null;
+  useEffect(() => {
+    onChange(sa && /^[A-Za-z0-9_-]{1,64}$/.test(sa) ? sa : null);
+  }, [sa, onChange]);
+  return null;
 }
 
 function NavGroupSection({
@@ -642,11 +663,16 @@ export function Sidebar({ open, onOpenChange }: SidebarProps) {
       </aside>
 
       <Sheet open={open} onOpenChange={onOpenChange}>
-        <SheetContent side="left" className="h-dvh w-60 p-0">
+        {/* gap-0: the sheet's default gap-4 sat between the hidden header and
+            a full-height sidebar, pushing the bottom of the nav under the
+            footer. The wrapper takes exactly the remaining height. */}
+        <SheetContent side="left" className="h-dvh w-60 gap-0 p-0">
           <SheetHeader className="sr-only">
             <SheetTitle>Navigation</SheetTitle>
           </SheetHeader>
-          <SidebarContent onNavigate={() => onOpenChange(false)} />
+          <div className="flex min-h-0 flex-1 flex-col">
+            <SidebarContent onNavigate={() => onOpenChange(false)} />
+          </div>
         </SheetContent>
       </Sheet>
     </>

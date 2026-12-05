@@ -703,7 +703,7 @@ function RevealPanel({
           Copy
         </Button>
       </div>
-      <div className="mt-3 flex items-center justify-between gap-2">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mt-3">
         <p className="text-muted-foreground flex items-center gap-1.5 text-[11px]">
           <ShieldAlert className="h-3 w-3" />
           Verification instructions: see /docs/api → Webhooks.

@@ -311,7 +311,7 @@ export function EasyConnectorsSection() {
             <Button
               key={choice.id}
               variant={goal === choice.id ? "default" : "outline"}
-              className="h-auto justify-between rounded-xl p-4 text-left"
+              className="h-auto w-full min-w-0 justify-between rounded-xl p-4 text-left whitespace-normal"
               onClick={() => setGoal(choice.id)}
             >
               <span className="flex min-w-0 items-start gap-3">
@@ -343,7 +343,7 @@ export function EasyConnectorsSection() {
               <Button
                 key={option.title}
                 variant="outline"
-                className="h-auto items-start justify-start rounded-xl p-4 text-left"
+                className="h-auto w-full min-w-0 items-start justify-start rounded-xl p-4 text-left whitespace-normal"
                 render={option.href.startsWith("/api/") ? <a href={option.href} /> : <Link href={option.href} />}
               >
                 <span>

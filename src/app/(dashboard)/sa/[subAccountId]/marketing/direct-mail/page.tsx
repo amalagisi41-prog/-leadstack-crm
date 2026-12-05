@@ -174,8 +174,8 @@ export default function DirectMailPage() {
           These addresses are left out of every campaign automatically, even if the contact is re-imported.
         </p>
         {isAdmin && (
-          <div className="mt-3 flex gap-2">
-            <Input value={newAddress} onChange={(e) => setNewAddress(e.target.value)} placeholder="123 Main St, Hartford, CT 06103" />
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+            <Input className="min-w-0 flex-1" value={newAddress} onChange={(e) => setNewAddress(e.target.value)} placeholder="123 Main St, Hartford, CT 06103" />
             <Button variant="outline" onClick={() => void addSuppression()} disabled={!newAddress.trim()}>
               Add
             </Button>
@@ -183,8 +183,8 @@ export default function DirectMailPage() {
         )}
         <ul className="mt-3 divide-y text-sm">
           {suppression.map((s) => (
-            <li key={s.key} className="flex items-center justify-between py-2">
-              <span>{s.display}</span>
+            <li key={s.key} className="flex items-center justify-between gap-3 py-2">
+              <span className="min-w-0 break-words">{s.display}</span>
               {isAdmin && (
                 <button className="text-muted-foreground hover:text-destructive" onClick={() => void removeSuppression(s.key)} aria-label="Remove">
                   <Trash2 className="h-4 w-4" />

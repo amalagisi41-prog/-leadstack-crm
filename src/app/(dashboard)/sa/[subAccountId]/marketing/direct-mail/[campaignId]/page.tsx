@@ -224,7 +224,7 @@ function Builder({ detail, reload }: { detail: Detail; reload: () => Promise<voi
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex-1">
           <Input value={name} onChange={(e) => setName(e.target.value)} className="text-lg font-semibold" aria-label="Campaign name" />
           <p className="mt-1 text-xs text-muted-foreground">{c.code} · Draft · Fulfilled by Lob on your own account</p>

@@ -126,6 +126,15 @@ export function AskAssistantPanel() {
   const firstName = (user?.displayName ?? "").split(" ")[0] || "";
   const subAccountId = pathname?.match(/^\/sa\/([^/]+)/)?.[1] ?? null;
   const isStudio = STUDIO_PATHS.some((p) => pathname?.includes(p));
+  // Why the upload buttons are greyed out, shown beside them instead of a
+  // silent disabled state.
+  const uploadDisabledReason = !subAccountId
+    ? "Open a workspace to upload media. Uploads go to that workspace's Media Library."
+    : uploadingAttachment
+      ? "Uploading…"
+      : thinking
+        ? "Available once Zack finishes replying."
+        : null;
   const suggestions = isStudio ? STUDIO_SUGGESTIONS : CRM_SUGGESTIONS;
 
   const readVisibleScreen = useCallback((): string | undefined => {
@@ -399,7 +408,7 @@ export function AskAssistantPanel() {
       )}
       <aside
         className={cn(
-          "bg-card fixed right-0 z-50 flex w-full max-w-[400px] flex-col border-l shadow-2xl",
+          "bg-card fixed right-0 left-0 z-50 flex w-full flex-col shadow-2xl sm:left-auto sm:max-w-[400px] sm:border-l",
           collapsed ? "bottom-0 h-auto rounded-tl-xl border-t" : "inset-y-0"
         )}
         role="dialog"
@@ -593,14 +602,17 @@ export function AskAssistantPanel() {
                 type="button"
                 className="bg-muted/60 hover:bg-muted flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs transition-colors disabled:opacity-40"
                 onClick={() => attachmentInputRef.current?.click()}
-                disabled={uploadingAttachment || thinking}
+                disabled={uploadDisabledReason !== null}
+                title={uploadDisabledReason ?? undefined}
+                aria-describedby="zack-upload-hint"
               >
                 <Upload className="h-3.5 w-3.5" />
                 Upload approved media
               </button>
             </div>
-            <p className="text-muted-foreground mb-2 text-[11px]">
-              Upload an image or PDF to the approved Media Library; Zack can use it in this task.
+            <p id="zack-upload-hint" className="text-muted-foreground mb-2 text-[11px]">
+              {uploadDisabledReason ??
+                "Upload an image or PDF to the approved Media Library; Zack can use it in this task."}
             </p>
             <form
             className="flex items-end gap-2 p-0"
@@ -614,7 +626,8 @@ export function AskAssistantPanel() {
               aria-label="Upload file to Media Library"
               className="bg-muted/60 hover:bg-muted flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition-colors disabled:opacity-40"
               onClick={() => attachmentInputRef.current?.click()}
-              disabled={uploadingAttachment || thinking}
+              disabled={uploadDisabledReason !== null}
+              title={uploadDisabledReason ?? undefined}
             >
               {uploadingAttachment ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

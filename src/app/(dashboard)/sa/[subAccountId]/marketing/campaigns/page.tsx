@@ -1527,7 +1527,7 @@ export default function MarketingCampaignsPage() {
                             </span>
                           </div>
                           <p className="mt-2 text-sm">{draft.body}</p>
-                          <div className="mt-3 flex items-center justify-between">
+                          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between mt-3">
                             <p className="text-muted-foreground text-xs">
                               <span className="text-foreground font-medium">
                                 Hashtags:

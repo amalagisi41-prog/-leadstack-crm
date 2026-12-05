@@ -89,8 +89,8 @@ export function OnboardingVideosSection() {
       onSubmit={handleSave}
       className="space-y-5 rounded-2xl border bg-card p-5"
     >
-      <div className="flex items-center gap-2">
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
+      <div className="flex items-start gap-2">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-blue-500/10 text-blue-600 dark:text-blue-400">
           <PlayCircle className="h-4 w-4" />
         </span>
         <div>
@@ -141,7 +141,7 @@ export function OnboardingVideosSection() {
         ))}
       </div>
 
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <p className="text-[11px] text-muted-foreground">
           {filledCount === 0
             ? "No custom links saved. Workspace users don't see per-step videos yet."

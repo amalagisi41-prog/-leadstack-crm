@@ -4,7 +4,11 @@ import { useState } from "react";
 import { Check, Loader2, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CUSTOM_BRAND } from "@/config/landing";
-import { SOLO_PRICE_LINE, SOLO_CANCELLATION, SOLO_MONTHLY_TERMS } from "@/lib/public-site/offer";
+import {
+  SOLO_PRICE_LINE,
+  SOLO_CANCELLATION,
+  SOLO_MONTHLY_TERMS,
+} from "@/lib/public-site/offer";
 import { PUBLIC_CAPABILITIES } from "@/lib/public-site/capability-status";
 import Link from "next/link";
 
@@ -63,15 +67,13 @@ export function Pricing() {
 
         <div className="mx-auto mt-12 max-w-xl overflow-hidden rounded-[1.75rem] border border-[#173B7A]/20 bg-[#FFFDFC] shadow-[0_20px_60px_rgba(23,59,122,0.10)] ring-1 ring-[#173B7A]/10">
           <div className="bg-[#173B7A] px-7 py-7 text-white">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <div className="flex items-center gap-2 text-sm font-semibold text-blue-100">
-                  <Sparkles className="h-4 w-4" /> AgentStack Solo
-                </div>
-                <p className="mt-2 text-2xl font-semibold">{offer.name}</p>
-              </div>
-            </div>
-            <p className="mt-4 text-2xl font-semibold">{SOLO_PRICE_LINE}</p>
+            <p className="flex items-center gap-2 text-2xl font-semibold">
+              <Sparkles
+                className="h-5 w-5 shrink-0 text-blue-100"
+                aria-hidden
+              />
+              {SOLO_PRICE_LINE}
+            </p>
             <p className="mt-3 text-sm leading-6 text-blue-100">
               Includes one workspace, guided setup, people, deals, tasks,
               calendar, lead forms, and booking pages.

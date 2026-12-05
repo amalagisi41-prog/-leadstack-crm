@@ -151,30 +151,10 @@ function AgencyHomeContent() {
     user,
   ]);
 
-  // Solo mode: an owner whose agency hasn't graduated to multi-account mode
-  // (the default — see AgencyDoc.multiAccountModeEnabled) has no use for the
-  // Agency home even if they land here directly. Send them straight into
-  // their one workspace. An owner with zero sub-accounts yet stays here to
-  // use the create-one flow below.
-  useEffect(() => {
-    if (loading || !user || !membershipsLoaded || !isOwner) return;
-    if (hasWorkspaceError) return; // see note above — don't re-enter the loop
-    if (agency.loading) return;
-    if (agency.multiAccountModeEnabled) return;
-    const firstMembership = memberships[0];
-    if (!firstMembership) return;
-    router.replace(`/sa/${firstMembership.subAccountId}/dashboard`);
-  }, [
-    loading,
-    user,
-    membershipsLoaded,
-    isOwner,
-    hasWorkspaceError,
-    agency.loading,
-    agency.multiAccountModeEnabled,
-    memberships,
-    router,
-  ]);
+  // /agency is a stable landing page for owners: it never auto-redirects
+  // them into a workspace. It used to send solo-mode owners to their first
+  // membership, which looked like "the last workspace I opened" and made the
+  // agency page impossible to stay on.
 
   useEffect(() => {
     if (
