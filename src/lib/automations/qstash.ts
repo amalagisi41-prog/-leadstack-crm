@@ -18,14 +18,17 @@ let _client: Client | null = null;
 let _receiver: Receiver | null = null;
 
 function getClient(): Client | null {
-  if (!process.env.QSTASH_TOKEN) return null;
+  const token = process.env.QSTASH_TOKEN?.trim();
+  if (!token) return null;
   if (!_client) {
     // QSTASH_URL is region-specific (eu-central-1.upstash.io vs
     // us-east-1.upstash.io). The SDK default may not match the token's
     // region, so we pass it explicitly when set.
-    const baseUrl = process.env.QSTASH_URL;
+    // Trimmed: a value pasted into Vercel with a trailing newline makes every
+    // request's Authorization header invalid.
+    const baseUrl = process.env.QSTASH_URL?.trim();
     _client = new Client({
-      token: process.env.QSTASH_TOKEN,
+      token,
       ...(baseUrl ? { baseUrl } : {}),
     });
   }
@@ -90,6 +93,10 @@ export type PublishCallbackOutcome =
  */
 export function sanitizeQueueError(message: string): string {
   return message
+    // A malformed header echoes its whole value back ("Headers.set: "<value>"
+    // is an invalid header value"); never keep any of it.
+    .replace(/Headers\.set:\s*"[^"]*"/gi, 'Headers.set: "[redacted]"')
+    .replace(/(Authorization|Bearer)[^"\n]*"[^"]*"/gi, "$1 [redacted]")
     .replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, "Bearer [redacted]")
     .replace(/\b(ey[A-Za-z0-9_-]{10,}\.[A-Za-z0-9._-]+)\b/g, "[redacted]")
     .replace(/(token|signing[_ ]?key|secret)(["'\s:=]+)[^\s"',}]+/gi, "$1$2[redacted]")
@@ -106,6 +113,14 @@ export function sanitizeQueueError(message: string): string {
 export async function publishCallbackDetailed(
   input: PublishCallbackInput,
 ): Promise<PublishCallbackOutcome> {
+  const rawToken = process.env.QSTASH_TOKEN?.trim() ?? "";
+  if (/\s/.test(rawToken)) {
+    return {
+      ok: false,
+      reason:
+        "QSTASH_TOKEN on this deployment contains spaces or line breaks. Re-paste just the token from the Upstash console into Vercel, then redeploy.",
+    };
+  }
   const client = getClient();
   if (!client) {
     return { ok: false, reason: "QStash isn't configured on this deployment (QSTASH_TOKEN is not set)." };
