@@ -150,8 +150,10 @@ export function SubAccountManageDialog({ subAccount, open, onOpenChange }: Props
       setWhatsappEnabled(initialWhatsapp);
       setMetaInboxEnabled(initialMetaInbox);
       setWebsiteEnabled(initialWebsite);
+      setWebsiteStudioEnabled(initialWebsiteStudio);
       setSocialPlannerEnabled(initialSocial);
       setCommunityEnabled(initialCommunity);
+      setDirectMailEnabled(initialDirectMail);
       setIdxEnabled(initialIdx);
       setBroadcastsHidden(initialBroadcastsHidden);
       setWebsiteHidden(initialWebsiteHidden);
@@ -171,8 +173,10 @@ export function SubAccountManageDialog({ subAccount, open, onOpenChange }: Props
     initialWhatsapp,
     initialMetaInbox,
     initialWebsite,
+    initialWebsiteStudio,
     initialSocial,
     initialCommunity,
+    initialDirectMail,
     initialIdx,
     initialBroadcastsHidden,
     initialWebsiteHidden,
