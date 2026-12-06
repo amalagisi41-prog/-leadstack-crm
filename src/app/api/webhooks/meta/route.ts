@@ -13,6 +13,10 @@ import { upsertConversationForMessage } from "@/lib/server/conversations-service
 import type { ConversationChannel } from "@/types/conversations";
 import { loadMetaSecrets } from "@/lib/comms/sub-account-secrets";
 import type { SubAccountDoc } from "@/types";
+import type { Contact } from "@/types/contacts";
+import { resolveAgent } from "@/lib/comms/ai/agent";
+import { maybeRespondWithAi } from "@/lib/comms/ai/respond";
+import { aiIsConfigured } from "@/lib/comms/ai/openrouter";
 
 export const dynamic = "force-dynamic";
 
@@ -32,13 +36,16 @@ export const dynamic = "force-dynamic";
  * user id, persist the inbound to `contacts/{id}/metaMessages`, and update the
  * unified-inbox index. Always returns 200 so Meta doesn't retry-storm.
  *
- * Phase A is display-only: no AI auto-reply / outbound send on these channels
- * yet (that's the next slice). Echoes + non-text events are ignored.
+ * After storing the inbound, the message goes through the same AI reply
+ * pipeline as SMS/WhatsApp (`maybeRespondWithAi`, channel "meta") when the
+ * workspace's Messenger & Instagram AI channel is on and the conversation's
+ * bot mode allows it. Echoes + non-text events are ignored.
  */
 
 interface MetaMessaging {
   sender?: { id?: string };
   recipient?: { id?: string };
+  timestamp?: number;
   message?: { mid?: string; text?: string; is_echo?: boolean };
 }
 
@@ -56,6 +63,7 @@ interface ResolvedRoute {
   subAccountId: string;
   agencyId: string;
   pageAccessToken: string;
+  subAccount: SubAccountDoc;
 }
 
 /**
@@ -94,6 +102,7 @@ async function resolveRoute(
     subAccountId: snap.docs[0].id,
     agencyId: sa.agencyId,
     pageAccessToken: token,
+    subAccount: sa,
   };
 }
 
@@ -216,12 +225,20 @@ export async function POST(request: Request) {
       if (!contact) continue;
 
       const mid = event.message?.mid || db.collection("contacts").doc().id;
+      const msgRef = db
+        .collection("contacts")
+        .doc(contact.id)
+        .collection("metaMessages")
+        .doc(mid);
+      // Meta retries deliveries; only the first delivery may trigger an AI reply.
+      let firstDelivery = true;
       try {
-        await db
-          .collection("contacts")
-          .doc(contact.id)
-          .collection("metaMessages")
-          .doc(mid)
+        firstDelivery = !(await msgRef.get()).exists;
+      } catch {
+        firstDelivery = false;
+      }
+      try {
+        await msgRef
           .set(
             {
               agencyId: route.agencyId,
@@ -254,8 +271,54 @@ export async function POST(request: Request) {
         direction: "inbound",
         body: text,
       });
+
+      if (firstDelivery) {
+        await replyWithAi(route, contact.id, senderId, entryId, channel, text, event.timestamp);
+      }
     }
   }
 
   return NextResponse.json({ ok: true });
+}
+
+/**
+ * Hand one inbound Messenger/Instagram message to the shared AI pipeline.
+ * Every gate lives in the pipeline (opt-out, persona, hours, escalation,
+ * bot mode, fair-housing, 24-hour window); this only checks the channel is on.
+ */
+async function replyWithAi(
+  route: ResolvedRoute,
+  contactId: string,
+  senderId: string,
+  entryId: string,
+  channel: ConversationChannel,
+  text: string,
+  timestampMs: number | undefined,
+): Promise<void> {
+  if (!aiIsConfigured()) return;
+  try {
+    const agent = await resolveAgent(route.subAccountId, "meta");
+    if (!agent || !agent.effective.enabled) return;
+    const snap = await getAdminDb().collection("contacts").doc(contactId).get();
+    if (!snap.exists) return;
+    const contact = { id: snap.id, ...snap.data() } as Contact;
+    await maybeRespondWithAi({
+      subAccountId: route.subAccountId,
+      subAccount: route.subAccount,
+      agent,
+      channelId: "meta",
+      contact,
+      incomingMessage: text,
+      contactPhone: "",
+      meta: {
+        channel: channel === "instagram" ? "instagram" : "messenger",
+        fromNodeId: entryId,
+        recipientId: senderId,
+        pageAccessToken: route.pageAccessToken,
+        inboundAtMs: typeof timestampMs === "number" ? timestampMs : Date.now(),
+      },
+    });
+  } catch (err) {
+    console.error(`[webhooks/meta] AI reply failed sa=${route.subAccountId}`, err);
+  }
 }

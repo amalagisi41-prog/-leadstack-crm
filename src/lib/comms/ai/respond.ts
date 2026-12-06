@@ -27,6 +27,24 @@ import {
   upsertConversationForMessage,
 } from "@/lib/server/conversations-service";
 import type { ConversationChannel } from "@/types/conversations";
+import { sendMetaMessage } from "@/lib/comms/meta";
+import { fairHousingContext, screenFairHousing } from "@/lib/assistant/fair-housing-screen";
+import { redactApiKeys } from "@/lib/direct-mail/setup-guide";
+
+/** Meta's standard messaging window: replies only within 24h of the person's last message. */
+export const META_MESSAGING_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+/** Per-message routing for the Messenger / Instagram transport. */
+export interface MetaReplyRoute {
+  channel: "messenger" | "instagram";
+  /** The Page id (Messenger) or IG business-account id (Instagram) we send from. */
+  fromNodeId: string;
+  /** The person's page-scoped id. */
+  recipientId: string;
+  pageAccessToken: string;
+  /** When their message arrived (epoch ms) — anchors the 24-hour window. */
+  inboundAtMs: number;
+}
 
 interface RespondInput {
   subAccountId: string;
@@ -42,8 +60,11 @@ interface RespondInput {
   contact: Contact;
   /** The just-arrived inbound text. */
   incomingMessage: string;
-  /** Caller's twilio "From" — needed for the outbound reply destination. */
+  /** Caller's twilio "From" — needed for the outbound reply destination.
+   *  Empty for Meta channels (they reply by page-scoped id instead). */
   contactPhone: string;
+  /** Required when channelId === "meta". */
+  meta?: MetaReplyRoute;
 }
 
 type AiSkipReason =
@@ -54,7 +75,10 @@ type AiSkipReason =
   | "contact_opted_out"
   | "bot_off"
   | "bot_paused"
-  | "llm_failed";
+  | "llm_failed"
+  | "outside_messaging_window"
+  | "fair_housing_hold"
+  | "send_failed";
 
 type RespondOutcome =
   | { kind: "replied"; replyText: string; tokens: number }
@@ -73,6 +97,8 @@ interface ChannelTransport {
   messagesCollection: string;
   /** Human label used in activity-log lines ("SMS" / "WhatsApp"). */
   label: string;
+  /** Conversation-index channel for this reply. */
+  conversationChannel: ConversationChannel;
   /** Per-channel opt-out flag check. */
   isOptedOut: (contact: Contact) => boolean;
   /** Send the reply; returns the provider message id + the from address. */
@@ -84,7 +110,33 @@ interface ChannelTransport {
   }) => Promise<{ sid: string; from: string }>;
 }
 
-function getChannelTransport(channelId: ConfiguredChannelId): ChannelTransport {
+export function isTokenProblem(message: string): boolean {
+  return /access token|OAuthException|session has (been invalidated|expired)|error validating|\(#190\)|code 190|permissions? (error|denied)/i.test(message);
+}
+
+function getChannelTransport(
+  channelId: ConfiguredChannelId,
+  meta?: MetaReplyRoute,
+): ChannelTransport {
+  if (channelId === "meta") {
+    if (!meta) throw new Error("Meta reply route missing.");
+    return {
+      messagesCollection: "metaMessages",
+      label: meta.channel === "instagram" ? "Instagram" : "Messenger",
+      conversationChannel: meta.channel,
+      isOptedOut: (c) => (c as Contact & { metaOptedOut?: boolean }).metaOptedOut === true,
+      send: async ({ body }) => {
+        const sid = await sendMetaMessage({
+          channel: meta.channel,
+          fromNodeId: meta.fromNodeId,
+          recipientId: meta.recipientId,
+          text: body,
+          pageAccessToken: meta.pageAccessToken,
+        });
+        return { sid, from: meta.fromNodeId };
+      },
+    };
+  }
   if (channelId === "whatsapp") {
     // NB: no 24-hour session-window guard here. This orchestrator only ever
     // fires in response to a just-received inbound WhatsApp message, so the
@@ -94,6 +146,7 @@ function getChannelTransport(channelId: ConfiguredChannelId): ChannelTransport {
     return {
       messagesCollection: "whatsappMessages",
       label: "WhatsApp",
+      conversationChannel: "whatsapp",
       isOptedOut: (c) => c.whatsappOptedOut === true,
       send: ({ subAccountId, subAccount, to, body }) =>
         sendWhatsappForSubAccount({ subAccountId, subAccount, to, body }),
@@ -103,6 +156,7 @@ function getChannelTransport(channelId: ConfiguredChannelId): ChannelTransport {
     return {
       messagesCollection: "messages",
       label: "SMS",
+      conversationChannel: "sms",
       isOptedOut: (c) => c.smsOptedOut === true,
       send: ({ subAccountId, subAccount, to, body }) =>
         sendSmsForSubAccount({ subAccountId, subAccount, to, body }).then(
@@ -229,6 +283,9 @@ async function storeOutboundReply({
   to,
   twilioSid,
   messagesCollection,
+  channel,
+  status = "sent",
+  error = null,
 }: {
   contactId: string;
   agencyId: string;
@@ -238,7 +295,11 @@ async function storeOutboundReply({
   to: string;
   twilioSid: string;
   messagesCollection: string;
+  channel: ConversationChannel;
+  status?: "sent" | "failed";
+  error?: string | null;
 }): Promise<void> {
+  const isMeta = messagesCollection === "metaMessages";
   try {
     await getAdminDb()
       .collection("contacts")
@@ -251,14 +312,16 @@ async function storeOutboundReply({
           subAccountId,
           contactId,
           direction: "outbound",
-          status: "sent",
+          status,
           body,
           from,
           to,
-          twilioMessageSid: twilioSid,
+          ...(isMeta
+            ? { channel, metaMessageId: status === "sent" ? twilioSid : null }
+            : { twilioMessageSid: twilioSid }),
           sentByUid: "ai",
           aiGenerated: true,
-          error: null,
+          error,
           readAt: null,
           createdAt: FieldValue.serverTimestamp(),
         },
@@ -285,9 +348,11 @@ export async function maybeRespondWithAi(
     contact,
     incomingMessage,
     contactPhone,
+    meta,
   } = input;
   const eff = agent.effective;
-  const transport = getChannelTransport(channelId);
+  const transport = getChannelTransport(channelId, meta);
+  const replyTo = meta ? meta.recipientId : contactPhone;
 
   // Guard: contact is opted out of this channel.
   if (transport.isOptedOut(contact)) {
@@ -419,8 +484,10 @@ export async function maybeRespondWithAi(
       contactContextBlock: contextBlock,
       retrievedChunks,
     });
+    // Same code-level fair-housing screen Zack uses: a steering or
+    // protected-class request is named to the model so it declines.
     const messages: AiChatMessage[] = [
-      { role: "system", content: systemPrompt },
+      { role: "system", content: systemPrompt + fairHousingContext(incomingMessage) },
       ...history,
       { role: "user", content: incomingMessage },
     ];
@@ -444,6 +511,54 @@ export async function maybeRespondWithAi(
     return { kind: "skipped", reason: "llm_failed" };
   }
 
+  // Never send a credential, whatever the model wrote.
+  completion = { ...completion, text: redactApiKeys(completion.text) };
+
+  // Outbound fair-housing screen: flagged language never goes out. Hold the
+  // reply as a draft for the realtor and escalate, on every channel.
+  const fhHits = screenFairHousing(completion.text).hits;
+  const holdReason = fhHits.length
+    ? `fair-housing language (${fhHits.map((h) => `"${h.phrase}" → ${h.cls}`).join("; ")})`
+    : meta && Date.now() - meta.inboundAtMs > META_MESSAGING_WINDOW_MS
+      ? "Meta's 24-hour messaging window has closed"
+      : null;
+  if (holdReason) {
+    await setConversationDraft({
+      contactId: contact.id,
+      subAccountId,
+      agencyId: subAccount.agencyId,
+      contactName: contact.name ?? "",
+      contactPhone: contact.phone ?? contactPhone,
+      channel: transport.conversationChannel,
+      body: completion.text,
+      model: completion.model,
+      tokens: completion.totalTokens,
+    });
+    await logActivity({
+      contactId: contact.id,
+      agencyId: subAccount.agencyId,
+      subAccountId,
+      type: "ai_escalated",
+      content: `AI reply held for review, not sent via ${transport.label}: ${holdReason}.`,
+      meta: { reason: fhHits.length ? "fair_housing_hold" : "outside_messaging_window", channel: channelId },
+    });
+    if (fhHits.length && eff.escalationNotifyEmail) {
+      await sendEscalationNotification({
+        to: eff.escalationNotifyEmail,
+        businessName: eff.businessName.trim() || subAccount.name || "your business",
+        contactName: contact.name || "(unnamed)",
+        contactPhone: contact.phone ?? contactPhone,
+        contactId: contact.id,
+        subAccountId,
+        triggeredKeyword: "fair housing review",
+        incomingMessage,
+        appUrl: process.env.NEXT_PUBLIC_APP_URL?.trim() || "https://agentstackcrm.app",
+      });
+    }
+    void incrementChannelTokens(subAccountId, channelId, completion.totalTokens);
+    return { kind: "skipped", reason: fhHits.length ? "fair_housing_hold" : "outside_messaging_window" };
+  }
+
   // Suggest mode: stash the generated reply for a human to approve/edit in the
   // inbox instead of sending it. Tokens were spent, so still count them.
   if (suggestOnly) {
@@ -453,7 +568,7 @@ export async function maybeRespondWithAi(
       agencyId: subAccount.agencyId,
       contactName: contact.name ?? "",
       contactPhone: contact.phone ?? contactPhone,
-      channel: channelId as ConversationChannel,
+      channel: transport.conversationChannel,
       body: completion.text,
       model: completion.model,
       tokens: completion.totalTokens,
@@ -476,7 +591,7 @@ export async function maybeRespondWithAi(
     send = await transport.send({
       subAccountId,
       subAccount,
-      to: contactPhone,
+      to: replyTo,
       body: completion.text,
     });
   } catch (err) {
@@ -496,7 +611,36 @@ export async function maybeRespondWithAi(
         channel: channelId,
       },
     });
-    return { kind: "skipped", reason: "llm_failed" };
+    // Meta: show the failure in the thread, and flag a dead token so the
+    // Settings card asks for a reconnect. No silent failures.
+    if (meta) {
+      const tokenProblem = isTokenProblem(msg);
+      if (tokenProblem) {
+        try {
+          await getAdminDb()
+            .doc(`subAccounts/${subAccountId}`)
+            .update({ "metaConfig.needsReconnect": true });
+        } catch (flagErr) {
+          console.warn("[ai/respond] failed to flag needsReconnect", flagErr);
+        }
+      }
+      await storeOutboundReply({
+        contactId: contact.id,
+        agencyId: subAccount.agencyId,
+        subAccountId,
+        body: completion.text,
+        from: meta.fromNodeId,
+        to: replyTo,
+        twilioSid: `ai-failed-${Date.now()}`,
+        messagesCollection: transport.messagesCollection,
+        channel: transport.conversationChannel,
+        status: "failed",
+        error: tokenProblem
+          ? "Not sent: the Facebook connection has expired or was disconnected. Reconnect it in Workspace Settings → Facebook & Instagram."
+          : `Not sent: ${msg.slice(0, 200)}`,
+      });
+    }
+    return { kind: "skipped", reason: meta ? "send_failed" : "llm_failed" };
   }
 
   await storeOutboundReply({
@@ -505,9 +649,10 @@ export async function maybeRespondWithAi(
     subAccountId,
     body: completion.text,
     from: send.from,
-    to: contactPhone,
+    to: replyTo,
     twilioSid: send.sid,
     messagesCollection: transport.messagesCollection,
+    channel: transport.conversationChannel,
   });
 
   // Unified-inbox index — reflect the bot's reply as the conversation's
@@ -518,7 +663,7 @@ export async function maybeRespondWithAi(
     agencyId: subAccount.agencyId,
     contactName: contact.name ?? "",
     contactPhone: contact.phone ?? contactPhone,
-    channel: channelId as ConversationChannel,
+    channel: transport.conversationChannel,
     direction: "outbound",
     body: completion.text,
   });

@@ -20,7 +20,8 @@ const PROFILE_DOC = "profile";
 // `const SUPPORTED_CHANNELS` runtime array. If a runtime list of channels
 // ever needs to exist, export the array AND derive the type from it via
 // `(typeof SUPPORTED_CHANNELS)[number]`.
-export type ConfiguredChannelId = "sms" | "web-chat" | "voice" | "whatsapp";
+/** "meta" = Facebook Messenger + Instagram DM (one connection, one toggle). */
+export type ConfiguredChannelId = "sms" | "web-chat" | "voice" | "whatsapp" | "meta";
 
 /**
  * Channel-specific default seed for a freshly-created config doc.

@@ -21,6 +21,7 @@ export type AiChannelId =
   | "overview"
   | "sms"
   | "whatsapp"
+  | "meta"
   | "voice"
   | "email"
   | "web-chat"
@@ -96,6 +97,17 @@ export const AI_CHANNELS: AiChannel[] = [
     comingSoon: false,
     preview: true,
     slug: "whatsapp",
+  },
+  {
+    id: "meta",
+    label: "Messenger & Instagram",
+    blurb:
+      "AI auto-replies to Facebook Messenger and Instagram DMs through your own connected Page. Same persona, hours, escalation and bot-mode rules as SMS.",
+    icon: MessagesSquare,
+    group: "inbound",
+    comingSoon: false,
+    preview: true,
+    slug: "messenger-instagram",
   },
   {
     id: "voice",

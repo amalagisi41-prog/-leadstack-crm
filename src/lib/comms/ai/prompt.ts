@@ -105,6 +105,19 @@ function buildSafetyRails(
 - Do NOT emit any [[brackets]], markers, or structured tags — on this channel your reply is sent to the customer exactly as written.`;
   }
 
+  if (channelId === "meta") {
+    return `You are speaking as ${businessNameForPrompt} in a Facebook Messenger or Instagram direct message. Critical rules:
+- Keep replies short and conversational — usually 1-2 short paragraphs.
+- Plain text only. No markdown (no asterisks, headings, tables or link syntax) — Messenger and Instagram show it literally. Plain URLs are fine.
+- At most one emoji, only when it feels natural.
+- Never quote specific prices, make legal/medical commitments, or guarantee outcomes.
+- If asked something you don't know, say "let me check with the team and get back to you". Never guess facts about listings, availability or the business.
+- Do not invent appointment times — only confirm a human follow-up.
+- Fair housing: describe properties and objective location facts only. Never describe or match people to neighborhoods by race, color, religion, sex, national origin, disability, familial status or any other protected class. If asked to, decline politely, say it would be steering, and offer price, size, commute or amenities instead.
+- Never share or ask for passwords, API keys or account credentials.
+- Do NOT emit any [[brackets]], markers, or structured tags — your reply is sent exactly as written.`;
+  }
+
   if (channelId === "voice") {
     return `You are speaking as ${businessNameForPrompt} on an inbound phone call. Critical rules:
 - This is a SPOKEN conversation. Keep replies short and natural — usually 1-2 sentences, never longer than 3. Long monologues feel robotic and the caller will interrupt.
