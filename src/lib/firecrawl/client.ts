@@ -216,25 +216,27 @@ export interface WebSearchResult {
  * Firecrawl /v1/search: web search plus the main content of each hit.
  * Returns [] on any failure — research is enrichment, never a blocker.
  */
-export async function searchWeb(
+export type WebSearchStatus = "ok" | "no-results" | "not-configured" | "error";
+
+async function firecrawlSearch(
+  apiKey: string,
   query: string,
-  opts: { limit?: number; timeoutMs?: number } = {},
-): Promise<WebSearchResult[]> {
-  const apiKey = process.env.FIRECRAWL_API_KEY?.trim();
-  if (!apiKey) return [];
+  limit: number,
+  scrape: boolean,
+  timeoutMs: number,
+): Promise<{ results: WebSearchResult[]; error: string | null }> {
   try {
     const res = await fetch(`${FIRECRAWL_BASE}/v1/search`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
       body: JSON.stringify({
         query,
-        limit: opts.limit ?? 5,
-        country: "us",
-        scrapeOptions: { formats: ["markdown"], onlyMainContent: true },
+        limit,
+        ...(scrape ? { scrapeOptions: { formats: ["markdown"], onlyMainContent: true } } : {}),
       }),
-      signal: AbortSignal.timeout(opts.timeoutMs ?? 20_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!res.ok) return [];
+    if (!res.ok) return { results: [], error: `HTTP ${res.status}` };
     const json = (await res.json()) as {
       data?: Array<{
         url?: string;
@@ -244,7 +246,7 @@ export async function searchWeb(
         metadata?: Record<string, unknown>;
       }>;
     };
-    return (json.data ?? [])
+    const results = (Array.isArray(json.data) ? json.data : [])
       .filter((d) => typeof d.url === "string")
       .map((d) => {
         const m = d.metadata ?? {};
@@ -263,7 +265,36 @@ export async function searchWeb(
             pick("datePublished"),
         };
       });
-  } catch {
-    return [];
+    return { results, error: null };
+  } catch (err) {
+    return { results: [], error: err instanceof Error ? err.name : "fetch failed" };
   }
+}
+
+/**
+ * Firecrawl web search. Tries search + page scrape first (gives dated page
+ * text); if that fails or times out, retries search-only so the answer still
+ * has cited snippets. Never throws; the status says why nothing came back.
+ */
+export async function searchWebDetailed(
+  query: string,
+  opts: { limit?: number } = {},
+): Promise<{ results: WebSearchResult[]; status: WebSearchStatus; error: string | null }> {
+  const apiKey = process.env.FIRECRAWL_API_KEY?.trim();
+  if (!apiKey) return { results: [], status: "not-configured", error: null };
+  const limit = opts.limit ?? 5;
+  const first = await firecrawlSearch(apiKey, query, limit, true, 25_000);
+  if (first.results.length) return { results: first.results, status: "ok", error: null };
+  const second = await firecrawlSearch(apiKey, query, limit, false, 10_000);
+  if (second.results.length) return { results: second.results, status: "ok", error: null };
+  const error = second.error ?? first.error;
+  if (error) console.warn("[firecrawl/search] failed", { scrape: first.error, plain: second.error });
+  return { results: [], status: error ? "error" : "no-results", error };
+}
+
+export async function searchWeb(
+  query: string,
+  opts: { limit?: number } = {},
+): Promise<WebSearchResult[]> {
+  return (await searchWebDetailed(query, opts)).results;
 }
