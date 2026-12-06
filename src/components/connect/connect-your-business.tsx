@@ -224,7 +224,7 @@ export function ConnectYourBusiness() {
       .then(async (response) => {
         if (!response.ok) {
           if (active) {
-            setDirectMailAvailable(response.status !== 403 && response.status !== 404);
+            setDirectMailAvailable(false);
             setDirectMailProgress(null);
           }
           return;
@@ -238,7 +238,7 @@ export function ConnectYourBusiness() {
       .catch(() => {
         if (active) {
           setDirectMailProgress(null);
-          setDirectMailAvailable(true);
+          setDirectMailAvailable(false);
         }
       });
     return () => { active = false; };
