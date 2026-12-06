@@ -1,60 +1,48 @@
-# Firebase Setup for Media Library
+# Firebase setup
 
-## Step 1: Get Firebase Service Account Credentials
+## Production project
 
-1. Go to [Firebase Console](https://console.firebase.google.com/)
-2. Select your project: **artisan-agentstack**
-3. Click ⚙️ **Project Settings** (bottom left)
-4. Go to **Service Accounts** tab
-5. Click **Generate New Private Key**
-6. A JSON file will download - save it safely
+The production Firebase project is `artisan-leadstack`. Select that project in the Firebase Console and use it for the production deployment. Older setup notes referred to `artisan-agentstack`; do not use that name for the current production project.
 
-## Step 2: Update `.env.local`
+The repository keeps the source of truth for Firebase configuration in:
 
-Copy the following from the downloaded JSON file into `.env.local`:
+- `firebase.json`
+- `firestore.rules`
+- `firestore.indexes.json`
+- `storage.rules`
 
-```env
-FIREBASE_ADMIN_PROJECT_ID=<project_id>
-FIREBASE_ADMIN_CLIENT_EMAIL=<client_email>
-FIREBASE_ADMIN_PRIVATE_KEY=<private_key>
-```
+If this checkout has no local `.firebaserc`, create one with:
 
-**Important:** 
-- The `private_key` should include the `-----BEGIN PRIVATE KEY-----` and `-----END PRIVATE KEY-----` markers
-- Replace literal newlines with `\n` in the key
-
-## Step 3: Verify Storage Bucket Exists
-
-1. In Firebase Console, go to **Storage**
-2. Verify bucket named `artisan-agentstack.appspot.com` exists
-3. If not, click **Start** to create one
-
-## Step 4: Check Firestore Security Rules
-
-Go to **Firestore Database** > **Rules** and ensure the rules allow writes to media collections:
-
-```
-match /subAccounts/{id}/mediaAssets/{document=**} {
-  allow write: if request.auth != null;
-  allow read: if request.auth != null;
+```json
+{
+  "projects": {
+    "default": "artisan-leadstack"
+  }
 }
 ```
 
-## Step 5: Restart Development Server
+Do not commit service-account credentials, private keys, or `.env.local`.
 
-```bash
-npm run dev
+## Local server credentials
+
+If a local server-side feature needs Firebase Admin access, create or select a service account for `artisan-leadstack` in Firebase Console → Project settings → Service accounts. Keep its JSON file outside the repository and copy only the required values into the gitignored `.env.local`:
+
+```env
+FIREBASE_ADMIN_PROJECT_ID=artisan-leadstack
+FIREBASE_ADMIN_CLIENT_EMAIL=
+FIREBASE_ADMIN_PRIVATE_KEY=
 ```
 
-## Troubleshooting
+Store production values in the deployment platform’s sensitive environment-variable settings. Never print, commit, or paste a private key into chat.
 
-- **"The specified bucket does not exist"**: Check bucket name matches `NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET`
-- **Permission denied**: Verify Firebase Admin credentials and security rules
-- **Still getting 500 error**: Check browser console and server logs for detailed error message
+## Deploying production rules and indexes
 
-## What the code does now:
+Authenticate with an account that has deployment access to `artisan-leadstack`. If Firebase CLI reports expired credentials, run `firebase login --reauth`. Then deploy the checked-in rules and indexes:
 
-✅ Shows clear error messages instead of JSON parsing errors
-✅ Logs errors to console for debugging
-✅ Handles API failures gracefully
-✅ Validates file types and sizes before upload
+```sh
+firebase deploy --only firestore:rules,firestore:indexes,storage --project artisan-leadstack
+```
+
+Use the deployment output as the release receipt. The Firestore and Storage rules in this repository are the security source of truth; do not replace them with broad examples such as “allow writes for any signed-in user.” Firestore client writes for server-managed records are intentionally denied, and Storage writes are limited by workspace role, path, size, and content type.
+
+Find the active Storage bucket in the Firebase Console for `artisan-leadstack`; do not infer its name from an older project or setup note.
