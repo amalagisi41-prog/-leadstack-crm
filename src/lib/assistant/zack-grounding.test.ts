@@ -52,6 +52,11 @@ describe("Zack product guide", () => {
     expect(ZACK_PRODUCT_KB).toContain("Workspace Settings → Messaging & email → Google reviews");
     expect(ZACK_PRODUCT_KB).toMatch(/Log only with a 3-day delay/);
   });
+  it("grounds provider roles in the product guide", () => {
+    expect(ZACK_PRODUCT_KB).toContain("Do not describe Meta as hosting the AgentStack inbox.");
+    expect(ZACK_PRODUCT_KB).toContain("Do not say AgentStack collects card details");
+    expect(ZACK_PRODUCT_KB).toContain("Proof approval and cost confirmation happen inside AgentStack.");
+  });
   it("names the real buttons", () => {
     expect(ZACK_PRODUCT_KB).toContain("Import CSV");
     expect(ZACK_PRODUCT_KB).toContain("+ New booking page");
@@ -83,6 +88,12 @@ describe("linksForAnswer", () => {
 });
 
 describe("workspaceStateContext", () => {
+  it("distinguishes deployment-level Meta configuration from workspace connection state", () => {
+    const notConfigured = workspaceStateContext({ metaConfigured: false });
+    expect(notConfigured).toContain("Facebook & Instagram: not configured on this deployment.");
+    const disconnected = workspaceStateContext({ metaConfigured: true });
+    expect(disconnected).toContain("Facebook & Instagram: not connected.");
+  });
   it("never reports carrier registration", () => {
     const t = workspaceStateContext({ twilioConfig: { enabled: true, fromNumber: "+12035550100" } });
     expect(t).toContain("connected, texting from +12035550100");
