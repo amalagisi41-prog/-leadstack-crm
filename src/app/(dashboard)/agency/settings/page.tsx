@@ -8,6 +8,7 @@ import { CreditCard } from "lucide-react";
 import { OnboardingVideosSection } from "@/components/agency/onboarding-videos-section";
 import { MessagingSection } from "@/components/agency/messaging-section";
 import { DirectMailRateCardSection } from "@/components/agency/direct-mail-rate-card-section";
+import { MarketMeterSection } from "@/components/agency/market-meter-section";
 import { MetaAppSetupSection } from "@/components/agency/meta-app-setup-section";
 import { SeedDemoSection } from "@/components/agency/seed-demo-section";
 import { PasswordSection } from "@/components/settings/password-section";
@@ -76,6 +77,7 @@ export default function AgencySettingsPage() {
       {/* Lob prices for Direct Mail cost reviews (agency owner only; renders
           nothing for anyone else). */}
       <DirectMailRateCardSection />
+      <MarketMeterSection />
 
       {/* Password change — user-level concern but mounted on both the
           agency-settings and sub-account-settings pages so it's reachable

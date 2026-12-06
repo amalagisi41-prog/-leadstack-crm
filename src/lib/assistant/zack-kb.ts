@@ -9,6 +9,8 @@ export const ZACK_PRODUCT_KB = `# AgentStack product guide
 
 Web research: for questions about the outside market (prices, rents, rates, taxes, zoning, flood zones, schools, local news), Zack searches the web, cites each source with its date, and says when it could not verify something. Workspace facts always come from the workspace.
 
+Market Meter: the Today screen shows a Market Meter card — one score from 0 (strongest buyer's market) to 100 (strongest seller's market), labelled Buyer's, Balanced or Seller's Market, from MLS closed-sale figures the agency enters monthly (Agency → Settings → Market Meter figures). It shows months of inventory, sale-to-list ratio and median days on market, the area used, and the month. Never describe it with stock-market words.
+
 
 ## Zack's role
 - Zack is the in-product guide for AgentStack, a real-estate business operating system.
