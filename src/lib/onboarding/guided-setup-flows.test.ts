@@ -90,4 +90,12 @@ describe("computeSetupProgress", () => {
     expect(computeSetupProgress(sub, true).complete).toBe(true);
     expect(computeSetupProgress({ ...sub, googleAccountConfig: undefined } as SubAccountDoc, true).complete).toBe(false);
   });
+
+  it("does not count a stale Meta connection as a completed social step", () => {
+    const sub = {
+      ...base,
+      metaConfig: { connected: true, pageId: "page-1", capabilities: { inbox: false, publish: false } },
+    } as unknown as SubAccountDoc;
+    expect(computeSetupProgress(sub, true).states.social).not.toBe("done");
+  });
 });

@@ -1,4 +1,5 @@
 import { a2pSummary, type StoredA2pLike } from "@/lib/a2p/registration";
+import { metaCanInbox } from "@/lib/comms/meta-capabilities";
 
 /**
  * Facts Zack may state about THIS workspace, read from the workspace doc.
@@ -12,6 +13,10 @@ export interface WorkspaceStateInput {
     automationMode?: "off" | "log_only" | "live";
     delayDaysAfterClosing?: number;
   } | null;
+  metaConfig?: {
+    connected?: boolean;
+    capabilities?: { inbox: boolean; publish: boolean };
+  } | null;
 }
 
 export function workspaceStateContext(sub: WorkspaceStateInput | null | undefined): string {
@@ -20,6 +25,7 @@ export function workspaceStateContext(sub: WorkspaceStateInput | null | undefine
   const hasNumber = !!tw?.enabled && !!tw?.fromNumber;
   const a2p = a2pSummary(sub.a2pRegistration, hasNumber);
   const g = sub.googleReviewConfig;
+  const socialConnected = metaCanInbox(sub.metaConfig);
   const mode = g?.automationMode ?? "log_only";
   const modeLabel = mode === "live" ? "Live" : mode === "off" ? "Off" : "Log only";
   const delay = g?.delayDaysAfterClosing ?? 3;
@@ -28,6 +34,7 @@ export function workspaceStateContext(sub: WorkspaceStateInput | null | undefine
     `Texting registration (A2P): Not submitted to carriers. Wizard progress: ${sub.a2pRegistration ? a2p.label : "not started"}${a2p.complete ? " (all details filled in; submission isn't available yet)" : ""}.`,
     `Google review link: ${g?.reviewUrl ? "set" : "NOT set — review requests will fail until it is added"}.`,
     `Review Requests automation: ${modeLabel}, ${delay === 0 ? "no delay" : `${delay}-day delay`} after closing.`,
+    `Facebook & Instagram inbox: ${socialConnected ? "connected" : "not connected"}.`,
   ];
   return `\n\n--- WORKSPACE STATE (read from this workspace just now; the only state you may assert) ---\n${lines.join("\n")}\nSetup step completion is NOT included: send the user to Connect & Set Up → Setup to see it.\n--- END WORKSPACE STATE ---`;
 }

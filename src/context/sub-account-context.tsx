@@ -12,6 +12,7 @@ import { doc, onSnapshot } from "firebase/firestore";
 import { getFirebaseDb } from "@/lib/firebase/client";
 import { useAuth } from "@/hooks/use-auth";
 import type { SubAccountDoc, SubAccountRole } from "@/types";
+import { workspaceReadErrorState } from "@/lib/auth/workspace-read-state";
 
 export interface SubAccountContextValue {
   subAccountId: string;
@@ -54,26 +55,36 @@ export function SubAccountProvider({
   } = useAuth();
   const [subAccount, setSubAccount] = useState<SubAccountDoc | null>(null);
   const [subLoading, setSubLoading] = useState(true);
+  const [subAccountReadError, setSubAccountReadError] = useState<"no-access" | "unavailable" | null>(null);
 
   useEffect(() => {
     if (!user || !subAccountId) {
       setSubAccount(null);
+      setSubAccountReadError(null);
       setSubLoading(false);
       return;
     }
+    setSubLoading(true);
+    setSubAccountReadError(null);
     const unsub = onSnapshot(
       doc(getFirebaseDb(), "subAccounts", subAccountId),
       (snap) => {
         if (!snap.exists()) {
           setSubAccount(null);
+          setSubAccountReadError(null);
           setSubLoading(false);
           return;
         }
         setSubAccount(snap.data() as SubAccountDoc);
+        setSubAccountReadError(null);
         setSubLoading(false);
       },
-      () => {
+      (error) => {
         setSubAccount(null);
+        // Firestore rules intentionally deny a non-member's read of an
+        // existing workspace. That is an access result, not evidence that
+        // the workspace was deleted.
+        setSubAccountReadError(workspaceReadErrorState(error.code));
         setSubLoading(false);
       },
     );
@@ -101,6 +112,14 @@ export function SubAccountProvider({
     // bounce a valid collaborator to no-access against an empty list.
     if (!membershipsLoaded) return;
     if (!user) return;
+    if (subAccountReadError === "no-access") {
+      router.replace("/agency?error=no-access");
+      return;
+    }
+    if (subAccountReadError === "unavailable") {
+      router.replace("/agency?error=workspace-unavailable");
+      return;
+    }
     if (!subAccount) return; // sub-account doesn't exist; let the page handle it
     if (ownerForThisAgency) return;
     if (membership) return;
@@ -110,6 +129,7 @@ export function SubAccountProvider({
     subLoading,
     membershipsLoaded,
     user,
+    subAccountReadError,
     subAccount,
     ownerForThisAgency,
     membership,
@@ -121,7 +141,7 @@ export function SubAccountProvider({
   // owner with no workspaces can create a fresh one, instead of allowing
   // child pages to call APIs with a deleted ID.
   useEffect(() => {
-    if (authLoading || subLoading || !membershipsLoaded || !user) return;
+    if (authLoading || subLoading || !membershipsLoaded || !user || subAccountReadError) return;
     if (subAccount) return;
     router.replace("/agency?error=workspace-not-found");
   }, [
@@ -129,6 +149,7 @@ export function SubAccountProvider({
     subLoading,
     membershipsLoaded,
     user,
+    subAccountReadError,
     subAccount,
     router,
   ]);

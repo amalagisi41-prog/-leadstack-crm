@@ -86,6 +86,34 @@ export interface DmSetupProgress {
   testReady: boolean;
 }
 
+export type DmConnectionState =
+  | "not_connected"
+  | "test"
+  | "partial"
+  | "connected"
+  | "needs_attention";
+
+/**
+ * One plain-language connection state for the Connect card, setup checklist,
+ * and Zack. The checklist is provider-backed; this summary only derives from
+ * its computed steps and never treats an attestation as a verified key.
+ */
+export function directMailConnectionState(
+  progress: DmSetupProgress,
+): DmConnectionState {
+  if (progress.hasFailure) return "needs_attention";
+  const statusById = new Map(progress.steps.map((step) => [step.id, step.status]));
+  const testKey = statusById.get("test_key") === "done";
+  const liveKey = statusById.get("live_key") === "done";
+  const webhook = statusById.get("webhook") === "done";
+  if (liveKey && webhook) return "connected";
+  if (testKey) return "test";
+  if (progress.steps.some((step) => step.status === "done" || step.status === "confirmed")) {
+    return "partial";
+  }
+  return "not_connected";
+}
+
 export const LOB_URLS = {
   signup: "https://dashboard.lob.com/register",
   apiKeys: "https://dashboard.lob.com/settings/api-keys",
@@ -398,6 +426,7 @@ export function directMailSetupContext(
   return `
 
 --- DIRECT MAIL (LOB) SETUP: LIVE STATE (read just now) ---
+CONNECT CARD STATE: ${directMailConnectionState(p)} (derived from the same checklist steps shown in Workspace Settings).
 DONE: ${doneList.join("; ") || "nothing yet"}
 NOT DONE: ${notDone.join("; ") || "nothing — setup complete"}
 ${lines.join("\n")}
