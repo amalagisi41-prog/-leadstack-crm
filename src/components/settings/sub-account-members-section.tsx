@@ -157,11 +157,11 @@ export function SubAccountMembersSection() {
         try {
           await navigator.clipboard.writeText(payload.inviteUrl);
           toast.success(
-            `Invite created — link copied (set RESEND_API_KEY to email automatically)`,
+            `Invite created — link copied. Share it with the invitee.`,
           );
         } catch {
           toast.success(
-            `Invite created — copy the link from "Pending invites" below`,
+            `Invite created — copy and share the link from Pending invites below.`,
           );
         }
       } else {
@@ -356,7 +356,7 @@ export function SubAccountMembersSection() {
         )}
         <Button type="submit" disabled={submitting}>
           <UserPlus className="mr-1 h-4 w-4" />
-          {submitting ? "Inviting…" : "Send invite"}
+          {submitting ? "Creating…" : "Create invite"}
         </Button>
       </form>
       {scopingOn && inviteRole === "collaborator" && (
