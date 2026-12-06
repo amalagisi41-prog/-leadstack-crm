@@ -1,5 +1,5 @@
 import { a2pSummary, type StoredA2pLike } from "@/lib/a2p/registration";
-import { metaCanInbox } from "@/lib/comms/meta-capabilities";
+import { META_GATE_LOCATION, META_GATE_TOGGLE, metaSetupState } from "@/lib/comms/meta-connection-display";
 
 /**
  * Facts Zack may state about THIS workspace, read from the workspace doc.
@@ -17,8 +17,11 @@ export interface WorkspaceStateInput {
   metaConfigured?: boolean;
   metaConfig?: {
     connected?: boolean;
+    needsReconnect?: boolean;
     capabilities?: { inbox: boolean; publish: boolean };
   } | null;
+  metaInboxEnabledByAgency?: boolean;
+  socialPlannerEnabledByAgency?: boolean;
 }
 
 export function workspaceStateContext(sub: WorkspaceStateInput | null | undefined): string {
@@ -27,12 +30,15 @@ export function workspaceStateContext(sub: WorkspaceStateInput | null | undefine
   const hasNumber = !!tw?.enabled && !!tw?.fromNumber;
   const a2p = a2pSummary(sub.a2pRegistration, hasNumber);
   const g = sub.googleReviewConfig;
-  const socialConnected = metaCanInbox(sub.metaConfig);
-  const socialStatus = sub.metaConfigured === false
-    ? "not configured on this deployment"
-    : socialConnected
-      ? "connected"
-      : "not connected";
+  // Same helper the Connect page card reads, so Zack and the card agree.
+  const metaState = metaSetupState(sub, sub.metaConfigured ?? null);
+  const socialStatus = {
+    not_configured: "not available yet — the agency hasn't finished the Facebook app setup (the Connect page card says \"Waiting for agency setup\")",
+    feature_off: `not turned on for this workspace — the agency owner turns on "${META_GATE_TOGGLE}" in ${META_GATE_LOCATION}; then the workspace connects its Facebook Page from the Facebook & Instagram card on Connect & Set Up → Connect`,
+    connect: "turned on, not connected yet — connect from the Facebook & Instagram card on Connect & Set Up → Connect",
+    needs_attention: "connected but needs a reconnect — use Reconnect on the Facebook & Instagram card on Connect & Set Up → Connect",
+    connected: "connected — inbox is connected",
+  }[metaState];
   const mode = g?.automationMode ?? "log_only";
   const modeLabel = mode === "live" ? "Live" : mode === "off" ? "Off" : "Log only";
   const delay = g?.delayDaysAfterClosing ?? 3;
@@ -41,7 +47,7 @@ export function workspaceStateContext(sub: WorkspaceStateInput | null | undefine
     `Texting registration (A2P): Not submitted to carriers. Required info checklist: ${sub.a2pRegistration ? a2p.label : "not started"}${a2p.complete ? " (all details filled in; submission isn't available yet)" : ""}. The registration wizard has five screens: Phone number, Business details, How you'll text, Review & submit, and Status.`,
     `Google review link: ${g?.reviewUrl ? "set" : "NOT set — review requests will fail until it is added"}.`,
     `Review Requests automation: ${modeLabel}, ${delay === 0 ? "no delay" : `${delay}-day delay`} after closing.`,
-    `Facebook & Instagram: ${socialStatus}${socialConnected ? " — inbox is connected." : "."}`,
+    `Facebook & Instagram: ${socialStatus}.`,
   ];
   return `\n\n--- WORKSPACE STATE (read from this workspace just now; the only state you may assert) ---\n${lines.join("\n")}\nSetup step completion is NOT included: send the user to Connect & Set Up → Setup to see it.\n--- END WORKSPACE STATE ---`;
 }

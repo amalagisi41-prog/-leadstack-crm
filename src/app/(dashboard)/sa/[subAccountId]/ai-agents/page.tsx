@@ -24,6 +24,7 @@ export default function AiAgentsOverviewPage() {
   const [whatsappConfig, setWhatsappConfig] = useState<AiChannelConfig | null>(
     null,
   );
+  const [metaChannelConfig, setMetaChannelConfig] = useState<AiChannelConfig | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [warningOpen, setWarningOpen] = useState(false);
 
@@ -31,11 +32,15 @@ export default function AiAgentsOverviewPage() {
     let cancelled = false;
     (async () => {
       try {
-        const [smsRes, voiceRes, whatsappRes] = await Promise.all([
+        const [smsRes, voiceRes, whatsappRes, metaRes] = await Promise.all([
           fetch(`/api/sub-accounts/${subAccountId}/ai-agent/channels/sms`),
           fetch(`/api/sub-accounts/${subAccountId}/ai-agent/channels/voice`),
           fetch(`/api/sub-accounts/${subAccountId}/ai-agent/channels/whatsapp`),
+          fetch(`/api/sub-accounts/${subAccountId}/ai-agent/channels/meta`),
         ]);
+        const metaData = metaRes.ok
+          ? ((await metaRes.json()) as { config: AiChannelConfig | null })
+          : { config: null };
         const smsData = smsRes.ok
           ? ((await smsRes.json()) as { config: AiChannelConfig | null })
           : { config: null };
@@ -49,6 +54,7 @@ export default function AiAgentsOverviewPage() {
           setSmsConfig(smsData.config);
           setVoiceConfig(voiceData.config);
           setWhatsappConfig(whatsappData.config);
+          setMetaChannelConfig(metaData.config);
           setLoaded(true);
         }
       } catch {
@@ -69,6 +75,12 @@ export default function AiAgentsOverviewPage() {
     !!whatsappConfig?.enabled &&
     whatsappSenderConfigured &&
     subAccount?.whatsappEnabledByAgency === true;
+
+  const metaEnabled =
+    !!metaChannelConfig?.enabled &&
+    subAccount?.metaInboxEnabledByAgency === true &&
+    subAccount?.metaConfig?.connected === true &&
+    subAccount?.metaConfig?.needsReconnect !== true;
 
   // Overview grid shows the inbound channels only — Outbound has its own
   // tab + config and isn't a shared-persona inbound channel.
@@ -148,7 +160,9 @@ export default function AiAgentsOverviewPage() {
                       ? voiceEnabled
                       : channel.id === "whatsapp"
                         ? whatsappEnabled
-                        : undefined
+                        : channel.id === "meta"
+                          ? metaEnabled
+                          : undefined
                 }
               />
             ))}

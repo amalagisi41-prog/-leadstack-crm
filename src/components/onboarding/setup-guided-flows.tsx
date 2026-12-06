@@ -1,5 +1,7 @@
 "use client";
 
+import { metaFeatureOffCopy, metaGateHref, metaGateOn } from "@/lib/comms/meta-connection-display";
+import { useAuth } from "@/hooks/use-auth";
 import { useCallback, useState } from "react";
 import {
   CheckCircle2,
@@ -339,8 +341,8 @@ export function CommunicationsGuidedSetup({ open, onOpenChange, subAccountId, su
 }
 
 export function SocialGuidedSetup({ open, onOpenChange, subAccountId, subAccount }: FlowProps) {
-  const gateOn =
-    subAccount.metaInboxEnabledByAgency === true || subAccount.socialPlannerEnabledByAgency === true;
+  const gateOn = metaGateOn(subAccount);
+  const isAgencyOwner = useAuth().agencyRole === "owner";
 
   const buildSteps = useCallback(
     (answers: GuidedAnswers): GuidedStep[] => {
@@ -352,11 +354,10 @@ export function SocialGuidedSetup({ open, onOpenChange, subAccountId, subAccount
           final: true,
           body: () => (
             <div className="space-y-3">
-              <p>
-                Your agency controls whether this workspace can connect Facebook and Instagram, and
-                it&apos;s currently off. Ask your agency to turn on &ldquo;Facebook + Instagram
-                inbox&rdquo; or &ldquo;Social Planner&rdquo; for you, or skip it for now.
-              </p>
+              <p>{metaFeatureOffCopy(isAgencyOwner)}</p>
+              {isAgencyOwner && (
+                <Button render={<a href={metaGateHref(subAccountId)} />}>Open Features &amp; access</Button>
+              )}
               <SkipButton subAccount={subAccount} subAccountId={subAccountId} step="social" onDone={close} />
             </div>
           ),
@@ -452,7 +453,7 @@ export function SocialGuidedSetup({ open, onOpenChange, subAccountId, subAccount
       };
       return socialFlowStepIds(answers, gateOn).map((id) => all[id]);
     },
-    [gateOn, onOpenChange, subAccount, subAccountId],
+    [gateOn, isAgencyOwner, onOpenChange, subAccount, subAccountId],
   );
 
   return <GuidedFlow open={open} onOpenChange={onOpenChange} steps={buildSteps} video={SETUP_VIDEOS.social} />;

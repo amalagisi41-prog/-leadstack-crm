@@ -247,10 +247,20 @@ function ChannelBubble({
             aria-label="delivered"
           />
         )}
+        {(message as { aiGenerated?: boolean }).aiGenerated === true && (
+          <span className="rounded-full bg-muted px-1.5 font-medium" title="Sent by the AI agent">
+            AI-sent
+          </span>
+        )}
         {message.status === "failed" && (
           <span className="text-destructive">· failed</span>
         )}
       </div>
+      {message.status === "failed" && typeof (message as { error?: unknown }).error === "string" && (
+        <p className="mt-0.5 max-w-[78%] text-[11px] text-destructive">
+          {(message as { error?: string }).error}
+        </p>
+      )}
     </div>
   );
 }

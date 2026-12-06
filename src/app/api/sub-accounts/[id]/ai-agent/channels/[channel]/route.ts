@@ -32,6 +32,8 @@ import {
   VapiError,
 } from "@/lib/comms/voice/vapi";
 
+import { metaCanInbox } from "@/lib/comms/meta-capabilities";
+
 export const dynamic = "force-dynamic";
 
 const VALID_CHANNELS: ConfiguredChannelId[] = [
@@ -39,6 +41,7 @@ const VALID_CHANNELS: ConfiguredChannelId[] = [
   "web-chat",
   "voice",
   "whatsapp",
+  "meta",
 ];
 
 function isValidChannel(v: string): v is ConfiguredChannelId {
@@ -414,6 +417,31 @@ export async function PATCH(
           { status: 400 },
         );
       }
+    }
+  }
+
+  // Messenger + Instagram: the agency inbox gate must be on and the
+  // workspace's own Page must be connected with inbox permission.
+  if (channel === "meta" && patch.enabled === true) {
+    const saSnap = await getAdminDb().doc(`subAccounts/${id}`).get();
+    const sa = saSnap.exists ? (saSnap.data() as SubAccountDoc) : null;
+    if (sa?.metaInboxEnabledByAgency !== true) {
+      return NextResponse.json(
+        { error: "The Facebook + Instagram inbox is turned off for this workspace by your agency. Ask your agency owner to turn it on." },
+        { status: 403 },
+      );
+    }
+    if (!sa?.metaConfig?.connected || !metaCanInbox(sa.metaConfig)) {
+      return NextResponse.json(
+        { error: "Connect your Facebook Page and Instagram first: Workspace Settings → Facebook & Instagram." },
+        { status: 400 },
+      );
+    }
+    if (sa.metaConfig.needsReconnect) {
+      return NextResponse.json(
+        { error: "Your Facebook connection needs to be refreshed. Reconnect it in Workspace Settings → Facebook & Instagram, then turn this on." },
+        { status: 400 },
+      );
     }
   }
 

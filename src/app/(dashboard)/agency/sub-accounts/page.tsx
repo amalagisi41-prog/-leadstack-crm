@@ -56,6 +56,14 @@ export default function SubAccountsListPage() {
     return () => unsub();
   }, [agencyId]);
 
+  // Deep link from a workspace's Connect page: ?manage=<id> opens that
+  // workspace's Features & access dialog (agency owner only).
+  useEffect(() => {
+    if (!isAgencyOwner || loading || typeof window === "undefined") return;
+    const id = new URLSearchParams(window.location.search).get("manage");
+    if (id && subs.some((s) => s.id === id)) setManagingId(id);
+  }, [isAgencyOwner, loading, subs]);
+
   if (authLoading || loading) {
     return (
       <div className="mx-auto max-w-5xl space-y-6">
