@@ -9,6 +9,7 @@ import {
   type AiChatMessage,
 } from "@/lib/comms/ai/openrouter";
 import { productGuideFor } from "@/lib/assistant/product-guide";
+import { fairHousingContext } from "@/lib/assistant/fair-housing-screen";
 import { directMailVendorRoleAnswer } from "@/lib/assistant/direct-mail-vendor-answer";
 import { metaAppConfigured } from "@/lib/comms/meta";
 import { checkAdviceBoundaries } from "@/lib/assistant/advice-boundaries";
@@ -348,6 +349,7 @@ export async function POST(request: Request) {
       context += websiteTransferContext(currentTransfer);
     }
   }
+  context += fairHousingContext(question);
   context += screenContext(body.screenContext);
 
   // Provider responsibilities and cost approval are fixed product facts. Do
