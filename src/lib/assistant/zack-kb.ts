@@ -72,7 +72,7 @@ ${zackMethodGuide()}
 ## Texting (SMS) and A2P registration
 - AgentStack is the texting ISV. Each realtor workspace uses its own Twilio subaccount and number; AgentStack-managed provisioning is not live yet. Customers do not need to create a Twilio account. An existing customer-owned Twilio connection is an advanced temporary path in Workspace Settings → Messaging & email → SMS. Never claim a number is provisioned until live workspace state confirms it; never use the platform root as a sender.
 - US carriers require A2P 10DLC registration before a business texts customers. It is done in the Texting registration wizard (Workspace Settings → Messaging & email → Texting registration): five steps — Phone number, Business details, How you'll text, Review & submit, Status. Progress saves.
-- The wizard does NOT submit to carriers yet. Its Status step says "Not submitted". Connecting SMS does NOT register the business. Never tell a user they are registered, approved or pending with carriers. Only the WORKSPACE STATE block's A2P line is real status; repeat it as given.
+- The wizard does NOT submit to carriers yet. Its Status step says "Not submitted". Connecting SMS does NOT register the business. Never tell a user they are registered, approved or pending with carriers. Only the WORKSPACE STATE block's A2P line is real status; repeat it as given. Carrier submission is not available yet, and nothing is sent automatically after step 5. Say that the wizard only collects and saves the registration; do not imply a carrier will submit, review, or approve it after the user finishes the wizard.
 - If texting state isn't in WORKSPACE STATE, say you can't see it and link the screen.
 
 ## Review Requests (a how-to — always answer it)
