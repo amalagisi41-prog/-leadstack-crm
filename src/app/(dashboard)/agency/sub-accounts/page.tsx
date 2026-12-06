@@ -99,7 +99,6 @@ export default function SubAccountsListPage() {
                 <div className="min-w-0">
                   <p className="font-medium break-words">{s.name}</p>
                   <p className="mt-0.5 text-xs break-words text-muted-foreground">
-                    {s.accountNumber !== undefined ? `#${s.accountNumber} · ` : ""}
                     {s.timezone}
                   </p>
                 </div>
@@ -140,7 +139,6 @@ export default function SubAccountsListPage() {
         <table className="w-full text-sm">
           <thead className="bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
             <tr>
-              <th className="w-24 px-4 py-2.5 text-left font-medium">#</th>
               <th className="px-4 py-2.5 text-left font-medium">Name</th>
               <th className="px-4 py-2.5 text-left font-medium">Status</th>
               <th className="px-4 py-2.5 text-left font-medium">Timezone</th>
@@ -151,7 +149,7 @@ export default function SubAccountsListPage() {
             {subs.length === 0 ? (
               <tr>
                 <td
-                  colSpan={5}
+                  colSpan={4}
                   className="px-4 py-12 text-center text-muted-foreground"
                 >
                   <Building2 className="mx-auto mb-2 h-6 w-6" />
@@ -161,9 +159,6 @@ export default function SubAccountsListPage() {
             ) : (
               subs.map((s) => (
                 <tr key={s.id} className="border-t">
-                  <td className="px-4 py-3 font-mono text-xs text-muted-foreground">
-                    {s.accountNumber !== undefined ? `#${s.accountNumber}` : "—"}
-                  </td>
                   <td className="px-4 py-3 font-medium">{s.name}</td>
                   <td className="px-4 py-3">
                     <span

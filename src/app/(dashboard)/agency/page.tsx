@@ -336,11 +336,6 @@ function AgencyHomeContent() {
                           <p className="text-sm font-medium">
                             {m.name || "Untitled"}
                           </p>
-                          {m.accountNumber !== undefined && (
-                            <span className="text-muted-foreground font-mono text-[10px]">
-                              #{m.accountNumber}
-                            </span>
-                          )}
                         </div>
                         <p className="text-muted-foreground text-[11px] tracking-wide uppercase">
                           {m.role}
