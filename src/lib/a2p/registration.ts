@@ -278,7 +278,7 @@ export function checkCompleteness(
 export function a2pProgressLabel(c: Completeness, submitted: boolean): string {
   if (submitted) return "Registration submitted";
   if (c.complete) return "Ready to submit";
-  return `${c.stepsDone.length} of 3 setup steps done`;
+  return `${c.stepsDone.length} of 3 required sections complete`;
 }
 
 /** Structural subset of the stored registration, so this file stays free of app types. */
