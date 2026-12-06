@@ -26,8 +26,8 @@ import {
 } from "lucide-react";
 import { useSubAccount } from "@/context/sub-account-context";
 import { getFirebaseDb } from "@/lib/firebase/client";
-import { metaCanInbox } from "@/lib/comms/meta-capabilities";
-import { metaConnectionDisplay } from "@/lib/comms/meta-connection-display";
+import { metaFeatureOffCopy, metaGateHref, metaSetupState } from "@/lib/comms/meta-connection-display";
+import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -51,6 +51,7 @@ type ConnectionStatus =
   | "partial"
   | "not_connected"
   | "not_configured"
+  | "feature_off"
   | "coming_soon";
 
 interface ConnectionCardData {
@@ -83,7 +84,10 @@ interface ConnectionCardData {
 }
 
 function ConnectionCard({ data }: { data: ConnectionCardData }) {
-  const disabled = data.status === "coming_soon" || data.status === "not_configured";
+  const disabled =
+    data.status === "coming_soon" ||
+    data.status === "not_configured" ||
+    (data.status === "feature_off" && !data.actionHref);
   const statusLabel =
     data.status === "connected"
       ? "Connected"
@@ -95,6 +99,8 @@ function ConnectionCard({ data }: { data: ConnectionCardData }) {
             ? "In progress"
           : data.status === "not_configured"
             ? "Not configured"
+          : data.status === "feature_off"
+            ? "Not turned on"
         : data.status === "coming_soon"
           ? "Not available"
           : "Not connected";
@@ -119,6 +125,7 @@ function ConnectionCard({ data }: { data: ConnectionCardData }) {
             data.status === "needs_attention" && "bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300",
             data.status === "test" && "bg-sky-100 text-sky-800 dark:bg-sky-950/40 dark:text-sky-300",
             data.status === "partial" && "bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300",
+            data.status === "feature_off" && "bg-muted text-muted-foreground",
             data.status === "not_configured" && "bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300",
             data.status === "not_connected" && "bg-muted text-muted-foreground",
             data.status === "coming_soon" && "bg-slate-100 text-slate-600 dark:bg-slate-900 dark:text-slate-300"
@@ -181,6 +188,8 @@ function ConnectionCard({ data }: { data: ConnectionCardData }) {
  */
 export function ConnectYourBusiness() {
   const { subAccount, saPath } = useSubAccount();
+  const { agencyRole } = useAuth();
+  const isAgencyOwner = agencyRole === "owner";
   const [webChatEnabled, setWebChatEnabled] = useState<boolean | null>(null);
   const [metaAppConfigured, setMetaAppConfigured] = useState<boolean | null>(null);
   const [directMailProgress, setDirectMailProgress] = useState<DmSetupProgress | null>(null);
@@ -289,20 +298,9 @@ export function ConnectYourBusiness() {
       subAccount.resendConfig != null &&
       subAccount.resendConfig.status !== "verified";
 
-    const metaConnected = metaCanInbox(subAccount.metaConfig ?? null);
-    const metaNeedsAttention =
-      !!subAccount.metaConfig?.connected && !metaConnected;
-    // metaInboxEnabledByAgency/socialPlannerEnabledByAgency are a deliberate
-    // "inert and invisible everywhere" preview gate — the connect UI itself
-    // (SubAccountMetaSection) renders nothing at all until the agency turns
-    // one on. Showing this card unconditionally used to promise a working
-    // connection that Settings could never deliver — the dead end behind
-    // "no social sign up anywhere." Matching that same contract here means
-    // the card doesn't exist for a sub-account the feature is invisible for.
-    const metaGateOn =
-      subAccount.metaInboxEnabledByAgency === true ||
-      subAccount.socialPlannerEnabledByAgency === true;
-    const metaDisplay = metaConnectionDisplay(metaGateOn, metaAppConfigured);
+    // Same source of truth as the gate itself (the workspace doc) and the
+    // same helper Zack and the guided setup read — the card always renders.
+    const metaState = metaSetupState(subAccount, metaAppConfigured);
 
     const idxConfigured =
       subAccount.idxEnabledByAgency === true &&
@@ -402,42 +400,49 @@ export function ConnectYourBusiness() {
         actionLabel: webChatEnabled ? "Verify install" : "Connect",
         actionHref: aiAgentsHref,
       },
-      metaDisplay === "hidden"
-        ? null
-        : {
+      {
         key: "meta",
         group: "account",
         icon: Facebook,
         iconTone: "bg-fuchsia-500/10 text-fuchsia-600 dark:text-fuchsia-400",
         title: "Facebook & Instagram",
-        detail: metaNeedsAttention
-          ? "Reconnect needed"
-          : metaConnected
-            ? (subAccount.metaConfig?.pageName ?? "Connected")
-            : undefined,
-        detailTone: metaNeedsAttention
-          ? "text-amber-600 dark:text-amber-400"
-          : undefined,
-        status: metaDisplay === "not_configured"
-          ? "not_configured"
-          : metaNeedsAttention
-            ? "needs_attention"
-            : metaConnected
-              ? "connected"
-              : "not_connected",
-        blurb: metaDisplay === "not_configured"
-          ? "Your agency needs to finish setting up Facebook & Instagram before this workspace can connect."
-          : "Reply to Messenger and Instagram DMs from one inbox.",
-        actionLabel: metaDisplay === "not_configured"
-          ? "Waiting for agency setup"
-          : metaConnected
-            ? "Manage"
-            : "Connect",
-        actionHref: metaDisplay === "not_configured"
-          ? undefined
-          : metaConnected
-            ? `${settingsHref}?tab=messaging#meta-connection`
-            : `/api/sub-accounts/${subAccount.id}/meta/connect`,
+        detail:
+          metaState === "needs_attention"
+            ? "Reconnect needed"
+            : metaState === "connected"
+              ? (subAccount.metaConfig?.pageName ?? "Connected")
+              : undefined,
+        detailTone: metaState === "needs_attention" ? "text-amber-600 dark:text-amber-400" : undefined,
+        status:
+          metaState === "connect" ? "not_connected" : metaState,
+        blurb:
+          metaState === "not_configured"
+            ? "Your agency needs to finish setting up Facebook & Instagram before this workspace can connect."
+            : metaState === "feature_off"
+              ? metaFeatureOffCopy(isAgencyOwner)
+              : "Reply to Messenger and Instagram DMs from one inbox.",
+        actionLabel:
+          metaState === "not_configured"
+            ? "Waiting for agency setup"
+            : metaState === "feature_off"
+              ? isAgencyOwner
+                ? "Open Features & access"
+                : "Ask your agency owner"
+              : metaState === "connected"
+                ? "Manage"
+                : metaState === "needs_attention"
+                  ? "Reconnect"
+                  : "Connect",
+        actionHref:
+          metaState === "not_configured"
+            ? undefined
+            : metaState === "feature_off"
+              ? isAgencyOwner
+                ? metaGateHref(subAccount.id)
+                : undefined
+              : metaState === "connected"
+                ? `${settingsHref}?tab=messaging#meta-connection`
+                : `/api/sub-accounts/${subAccount.id}/meta/connect`,
       },
       !subAccount.directMailEnabledByAgency || directMailAvailable !== true
         ? null
@@ -595,7 +600,7 @@ export function ConnectYourBusiness() {
       },
     ];
     return list.filter((card): card is ConnectionCardData => card !== null);
-  }, [subAccount, saPath, webChatEnabled, directMailAvailable, directMailProgress, metaAppConfigured]);
+  }, [subAccount, saPath, webChatEnabled, directMailAvailable, directMailProgress, metaAppConfigured, isAgencyOwner]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -628,7 +633,7 @@ export function ConnectYourBusiness() {
 
   return (
     <div className="space-y-6 pb-12">
-      <EasyConnectorsSection />
+      <EasyConnectorsSection metaAppConfigured={metaAppConfigured} />
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">Connect your business</h1>

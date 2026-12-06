@@ -93,9 +93,14 @@ describe("linksForAnswer", () => {
 describe("workspaceStateContext", () => {
   it("distinguishes deployment-level Meta configuration from workspace connection state", () => {
     const notConfigured = workspaceStateContext({ metaConfigured: false });
-    expect(notConfigured).toContain("Facebook & Instagram: not configured on this deployment.");
-    const disconnected = workspaceStateContext({ metaConfigured: true });
-    expect(disconnected).toContain("Facebook & Instagram: not connected.");
+    expect(notConfigured).toContain("Facebook & Instagram: not available yet");
+    // Feature off: Zack names the same place the Connect card names.
+    const off = workspaceStateContext({ metaConfigured: true });
+    expect(off).toContain("not turned on for this workspace");
+    expect(off).toContain("Agency → Sub-accounts → Features & access");
+    expect(off).not.toContain("Messaging & email");
+    const on = workspaceStateContext({ metaConfigured: true, metaInboxEnabledByAgency: true });
+    expect(on).toContain("Facebook & Instagram: turned on, not connected yet");
   });
   it("never reports carrier registration", () => {
     const t = workspaceStateContext({

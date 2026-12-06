@@ -18,6 +18,8 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
+import { useAuth } from "@/hooks/use-auth";
+import { metaFeatureOffCopy, metaGateHref, metaSetupState } from "@/lib/comms/meta-connection-display";
 import { useSubAccount } from "@/context/sub-account-context";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -100,8 +102,9 @@ function ConnectorCard({ connector }: { connector: Connector }) {
   );
 }
 
-export function EasyConnectorsSection() {
+export function EasyConnectorsSection({ metaAppConfigured = null }: { metaAppConfigured?: boolean | null } = {}) {
   const { subAccount, saPath } = useSubAccount();
+  const { agencyRole } = useAuth();
   const [goal, setGoal] = useState<"website" | "listings" | "reach" | "leads" | "ai" | null>(null);
 
   if (!subAccount) return null;
@@ -116,10 +119,11 @@ export function EasyConnectorsSection() {
   // Settings itself shows nothing for Facebook/Instagram until the agency
   // turns one of these on, so pointing someone there without saying that is
   // the dead end behind "no social sign up anywhere."
-  const metaGateOn =
-    subAccount.metaInboxEnabledByAgency === true ||
-    subAccount.socialPlannerEnabledByAgency === true;
+  // Same Meta state the Connect card shows (see metaSetupState).
+  const metaState = metaSetupState(subAccount, metaAppConfigured);
+  const metaGateOn = metaState !== "feature_off" && metaState !== "not_configured";
   const metaHref = `${settingsHref}?tab=messaging#meta-connection`;
+  const isAgencyOwner = agencyRole === "owner";
 
   const goalChoices = [
     {
@@ -177,11 +181,25 @@ export function EasyConnectorsSection() {
         { title: "Google", description: "Connect your Google account once: profile, Gmail sending, and Calendar.", href: googleAccountConnectPath(subAccount.id), action: "Connect Google" },
         {
           title: "Facebook & Instagram",
-          description: metaGateOn
-            ? "Authorize Meta so messages can flow into Conversations and publishing can use your connected page."
-            : "Ask your agency owner to turn this on for your workspace first — it's a preview feature, off by default.",
-          href: metaGateOn ? metaHref : settingsHref + "?tab=messaging",
-          action: metaGateOn ? "Connect social" : "See where to ask",
+          description: metaState === "not_configured"
+            ? "Your agency needs to finish setting up Facebook & Instagram before this workspace can connect."
+            : metaGateOn
+              ? "Connect your Facebook Page so messages flow into Conversations and posts can go to your Page."
+              : metaFeatureOffCopy(isAgencyOwner),
+          href: metaGateOn
+            ? metaState === "connected"
+              ? metaHref
+              : `/api/sub-accounts/${subAccount.id}/meta/connect`
+            : isAgencyOwner && metaState === "feature_off"
+              ? metaGateHref(subAccount.id)
+              : saPath("/connect"),
+          action: metaGateOn
+            ? metaState === "connected"
+              ? "Manage Facebook & Instagram"
+              : "Connect Facebook & Instagram"
+            : isAgencyOwner && metaState === "feature_off"
+              ? "Open Features & access"
+              : "See the Facebook & Instagram card",
         },
         { title: "Both", description: "Start with your Google account, then connect Facebook & Instagram.", href: googleAccountConnectPath(subAccount.id), action: "Start with Google" },
       ],
