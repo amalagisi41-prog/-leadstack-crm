@@ -9,6 +9,7 @@ import {
   type AiChatMessage,
 } from "@/lib/comms/ai/openrouter";
 import { ZACK_PRODUCT_KB } from "@/lib/assistant/zack-kb";
+import { metaAppConfigured } from "@/lib/comms/meta";
 import { checkAdviceBoundaries } from "@/lib/assistant/advice-boundaries";
 import { CLARIFY_POLICY_PROMPT } from "@/lib/assistant/clarify";
 import { sanitizeZackAction } from "@/lib/assistant/actions";
@@ -292,7 +293,10 @@ export async function POST(request: Request) {
         compileBusinessProfilePrompt(profile) ?? profileContext(profile);
     }
     context += foundationContext(workspaceSnap.data()?.onboardingFoundation);
-    context += workspaceStateContext(workspaceSnap.data());
+    context += workspaceStateContext({
+      ...workspaceSnap.data(),
+      metaConfigured: metaAppConfigured(),
+    });
     // Memory is scoped to the workspace whose membership was just verified.
     try {
       memory = await listMemory(subAccountId);
