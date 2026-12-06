@@ -38,7 +38,7 @@ export function workspaceStateContext(sub: WorkspaceStateInput | null | undefine
   const delay = g?.delayDaysAfterClosing ?? 3;
   const lines = [
     `Texting (SMS): ${hasNumber ? `connected, texting from ${tw?.fromNumber}` : "not connected — no number on this workspace yet"}.`,
-    `Texting registration (A2P): Not submitted to carriers. Wizard progress: ${sub.a2pRegistration ? a2p.label : "not started"}${a2p.complete ? " (all details filled in; submission isn't available yet)" : ""}.`,
+    `Texting registration (A2P): Not submitted to carriers. Required info checklist: ${sub.a2pRegistration ? a2p.label : "not started"}${a2p.complete ? " (all details filled in; submission isn't available yet)" : ""}. The registration wizard has five screens: Phone number, Business details, How you'll text, Review & submit, and Status.`,
     `Google review link: ${g?.reviewUrl ? "set" : "NOT set — review requests will fail until it is added"}.`,
     `Review Requests automation: ${modeLabel}, ${delay === 0 ? "no delay" : `${delay}-day delay`} after closing.`,
     `Facebook & Instagram: ${socialStatus}${socialConnected ? " — inbox is connected." : "."}`,
