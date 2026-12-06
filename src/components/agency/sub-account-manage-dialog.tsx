@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import {
   AlertTriangle,
@@ -467,6 +468,15 @@ export function SubAccountManageDialog({ subAccount, open, onOpenChange }: Props
             Agency-level controls for this sub-account. Sub-account admins
             can&apos;t flip these — that&apos;s the point.
           </DialogDescription>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-fit"
+            render={<Link href={`/sa/${subAccount.id}/dashboard/settings?tab=admin#workspace-members`} />}
+          >
+            Manage team for {subAccount.name}
+          </Button>
         </DialogHeader>
 
         <section className="grid gap-4 rounded-xl border bg-muted/20 p-4 sm:grid-cols-2">

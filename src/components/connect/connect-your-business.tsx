@@ -22,6 +22,7 @@ import {
   Upload,
   Globe2,
   Code2,
+  Mailbox,
 } from "lucide-react";
 import { useSubAccount } from "@/context/sub-account-context";
 import { getFirebaseDb } from "@/lib/firebase/client";
@@ -32,6 +33,7 @@ import { cn } from "@/lib/utils";
 import { EasyConnectorsSection } from "@/components/connect/easy-connectors-section";
 import { GoogleGIcon } from "@/components/brand/google-g-icon";
 import { googleAccountConnectPath } from "@/lib/google/account-connect-path";
+import { directMailConnectionState, type DmSetupProgress } from "@/lib/direct-mail/setup-guide";
 import type { GoogleAccountConfig } from "@/types/tenancy";
 
 /** The first requested Google scope that was NOT granted, named for the operator — or null if everything was. */
@@ -44,6 +46,8 @@ function googleMissingScope(account: GoogleAccountConfig): string | null {
 type ConnectionStatus =
   | "connected"
   | "needs_attention"
+  | "test"
+  | "partial"
   | "not_connected"
   | "coming_soon";
 
@@ -83,6 +87,10 @@ function ConnectionCard({ data }: { data: ConnectionCardData }) {
       ? "Connected"
       : data.status === "needs_attention"
         ? "Needs attention"
+        : data.status === "test"
+          ? "Test connected"
+          : data.status === "partial"
+            ? "In progress"
         : data.status === "coming_soon"
           ? "Not available"
           : "Not connected";
@@ -105,6 +113,8 @@ function ConnectionCard({ data }: { data: ConnectionCardData }) {
             "mt-2 inline-flex rounded-full px-2 py-0.5 text-[11px] font-medium",
             data.status === "connected" && "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300",
             data.status === "needs_attention" && "bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300",
+            data.status === "test" && "bg-sky-100 text-sky-800 dark:bg-sky-950/40 dark:text-sky-300",
+            data.status === "partial" && "bg-blue-100 text-blue-800 dark:bg-blue-950/40 dark:text-blue-300",
             data.status === "not_connected" && "bg-muted text-muted-foreground",
             data.status === "coming_soon" && "bg-slate-100 text-slate-600 dark:bg-slate-900 dark:text-slate-300"
           )}
@@ -167,6 +177,8 @@ function ConnectionCard({ data }: { data: ConnectionCardData }) {
 export function ConnectYourBusiness() {
   const { subAccount, saPath } = useSubAccount();
   const [webChatEnabled, setWebChatEnabled] = useState<boolean | null>(null);
+  const [directMailProgress, setDirectMailProgress] = useState<DmSetupProgress | null>(null);
+  const [directMailAvailable, setDirectMailAvailable] = useState<boolean | null>(null);
   const [search, setSearch] = useState("");
   const searchParams = useSearchParams();
   const googleResult = searchParams.get("google");
@@ -199,6 +211,38 @@ export function ConnectYourBusiness() {
       () => setWebChatEnabled(null)
     );
   }, [subAccount]);
+
+  useEffect(() => {
+    if (!subAccount?.directMailEnabledByAgency) {
+      setDirectMailAvailable(false);
+      setDirectMailProgress(null);
+      return;
+    }
+    let active = true;
+    setDirectMailAvailable(null);
+    fetch(`/api/sub-accounts/${subAccount.id}/direct-mail/setup`, { cache: "no-store" })
+      .then(async (response) => {
+        if (!response.ok) {
+          if (active) {
+            setDirectMailAvailable(false);
+            setDirectMailProgress(null);
+          }
+          return;
+        }
+        const data = (await response.json()) as { progress?: DmSetupProgress };
+        if (active) {
+          setDirectMailProgress(data.progress ?? null);
+          setDirectMailAvailable(true);
+        }
+      })
+      .catch(() => {
+        if (active) {
+          setDirectMailProgress(null);
+          setDirectMailAvailable(false);
+        }
+      });
+    return () => { active = false; };
+  }, [subAccount?.id, subAccount?.directMailEnabledByAgency]);
 
 
   const cards = useMemo<ConnectionCardData[]>(() => {
@@ -359,8 +403,27 @@ export function ConnectYourBusiness() {
             ? "connected"
             : "not_connected",
         actionLabel: metaConnected ? "Manage" : "Connect",
-        actionHref: `${settingsHref}?tab=messaging#meta-connection`,
+        actionHref: metaConnected
+          ? `${settingsHref}?tab=messaging#meta-connection`
+          : `/api/sub-accounts/${subAccount.id}/meta/connect`,
       },
+      !subAccount.directMailEnabledByAgency || directMailAvailable !== true
+        ? null
+        : {
+            key: "direct-mail",
+            group: "account",
+            icon: Mailbox,
+            iconTone: "bg-orange-500/10 text-orange-700 dark:text-orange-400",
+            title: "Direct Mail",
+            blurb: "Connect your mailing account, check a test piece, and set the business address printed on your mail.",
+            status: directMailProgress
+              ? directMailConnectionState(directMailProgress)
+              : "needs_attention",
+            actionLabel: directMailProgress && directMailConnectionState(directMailProgress) === "connected"
+              ? "Manage settings"
+              : "Continue setup",
+            actionHref: `${settingsHref}?tab=admin#dm-keys`,
+          },
       {
         key: "outlook-calendar",
         group: "account",
@@ -500,7 +563,7 @@ export function ConnectYourBusiness() {
       },
     ];
     return list.filter((card): card is ConnectionCardData => card !== null);
-  }, [subAccount, saPath, webChatEnabled]);
+  }, [subAccount, saPath, webChatEnabled, directMailAvailable, directMailProgress]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -540,6 +603,7 @@ export function ConnectYourBusiness() {
           <p className="text-muted-foreground mt-1 text-sm">
             Start with a goal above. AS will guide you to the right connection; this is the full connection list when you need it.
           </p>
+          <p className="mt-1 text-sm font-medium">{subAccount.name}</p>
         </div>
       </div>
 

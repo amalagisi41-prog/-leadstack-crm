@@ -1,4 +1,5 @@
 import type { SubAccountDoc } from "@/types/tenancy";
+import { metaCanInbox } from "@/lib/comms/meta-capabilities";
 
 /**
  * The five account-setup steps and their lock/done rules, shared by the Setup
@@ -101,7 +102,7 @@ export function setupDoneMap(
       subAccount.googleAccountConfig?.status === "connected" ||
       subAccount.calendarConfig?.status === "connected",
     listings: subAccount.idxConfig?.enabled === true,
-    social: subAccount.metaConfig?.connected === true,
+    social: metaCanInbox(subAccount.metaConfig ?? null),
     domain: Boolean(subAccount.customDomain),
   };
 }

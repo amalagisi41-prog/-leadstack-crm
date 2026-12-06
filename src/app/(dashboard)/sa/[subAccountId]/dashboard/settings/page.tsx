@@ -163,7 +163,7 @@ export default function SettingsPage() {
   useEffect(() => {
     if (settingsTab !== "admin") return;
     const id = window.location.hash.slice(1);
-    if (!["direct-mail", "zack-memory", "data-export"].includes(id)) return;
+    if (!["direct-mail", "zack-memory", "data-export", "workspace-members"].includes(id)) return;
     const frame = window.requestAnimationFrame(() =>
       document.getElementById(id)?.scrollIntoView({ block: "start" }),
     );

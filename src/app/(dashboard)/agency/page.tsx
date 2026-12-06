@@ -29,21 +29,26 @@ import { useRouter } from "next/navigation";
 function ErrorBanner() {
   const searchParams = useSearchParams();
   const error = searchParams.get("error");
-  if (error !== "no-access" && error !== "workspace-not-found") return null;
+  if (error !== "no-access" && error !== "workspace-not-found" && error !== "workspace-unavailable") return null;
   const workspaceMissing = error === "workspace-not-found";
+  const workspaceUnavailable = error === "workspace-unavailable";
   return (
     <div className="flex items-start gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/5 p-4 text-sm">
       <AlertCircle className="mt-0.5 h-4 w-4 text-amber-600 dark:text-amber-400" />
       <div>
         <p className="font-medium">
           {workspaceMissing
-            ? "That previous workspace was removed"
-            : "No access to that sub-account"}
+            ? "That workspace no longer exists"
+            : workspaceUnavailable
+              ? "We couldn't check this workspace right now"
+              : "You don't have access to this workspace"}
         </p>
         <p className="text-muted-foreground">
           {workspaceMissing
-            ? "Create your fresh AgentStack workspace below to begin setup."
-            : "Pick one below or ask the agency owner for an invite."}
+            ? "It may have been deleted. Create a new workspace below or ask your agency owner."
+            : workspaceUnavailable
+              ? "Try again in a moment. We haven't marked the workspace as removed."
+              : "Ask your agency owner to invite you to this workspace. Once you accept, it will appear in your workspace list."}
         </p>
       </div>
     </div>
