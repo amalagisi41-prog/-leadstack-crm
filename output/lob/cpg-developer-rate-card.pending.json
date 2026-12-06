@@ -1,0 +1,18 @@
+{
+  "source": "CPG Lob Developer plan verified in https://dashboard.lob.com/billing/editions/print-mail and https://dashboard.lob.com/billing/editions/us-verifications; First Class prices and caps from https://help.lob.com/print-and-mail/ready-to-get-started/pricing-details and https://www.lob.com/pricing; tax from https://help.lob.com/account-management/billing/sales-tax-faq",
+  "effectiveDate": "2026-12-03",
+  "salesTaxOnPieces": false,
+  "tiers": {
+    "developer": {
+      "perPiece": {
+        "postcard_4x6": 0.909,
+        "letter_bw": 1.066
+      },
+      "monthlyMailingCap": 500,
+      "annualMailingCap": 6000,
+      "avIncludedPerMonth": 300,
+      "avOveragePerRequest": 0.05,
+      "monthlySubscription": 0
+    }
+  }
+}

@@ -22,6 +22,10 @@ Keep these roles distinct throughout the product, documentation, integrations, a
 • White-label customization belongs to the customer workspace and its client-facing surfaces; it does not turn the customer into the operator of AgentStack's platform.
 • AgentStack's own company or operator identity must not be presented as a realtor customer's business identity or used in place of the customer's legal details, consent, or registrations.
 
+### Product development identity boundary
+
+AgentStack is the sole company, brand, domain identity, and business entity associated with this product's development and future implementations. Do not associate this codebase, its roadmap, product configuration, deployment, communications, documentation, or implementation examples with another company, brand, business entity, or domain. In particular, do not carry over Casey's Property Group, CPG, or any unrelated real-estate business identity or domain as an AgentStack identity, default, sender, or implementation target. Customer businesses may appear only as explicitly requested tenant-specific data or requirements; they are not product owners, development partners, or identities for AgentStack. Third-party infrastructure and service vendors may be used as technical providers, but must not be presented as co-brands or affiliated business identities.
+
 Customer-facing copy should speak to realtors signing up for and configuring AgentStack. Internal admin and platform setup should be clearly distinguished from customer onboarding. Guided setup should lead each customer through their choices and configuration, including messaging, and make the next action and any requirements clear. A platform-level provider profile does not replace a customer's business profile or any customer-level verification required by a connected provider.
 
 For communications and A2P registration, show only provider-backed statuses and current eligibility. Do not imply that a workspace's registration was submitted, approved, or rejected unless that state is confirmed by the provider. Keep each workspace's sender and registration isolated. The number-selection flow must explain the available paths, limits, and required customer confirmations without implying that AgentStack's own account or identity is the realtor's.
@@ -87,7 +91,6 @@ Until all three gates are met, no page may advertise the trial and the live offe
 Secondary CTA
 
 Show a video CTA only when its published video and destination are verified. Do not promise a video length or use “See How It Works (90 Seconds)” without confirming that exact video exists. Otherwise, use an existing, live product-explanation destination.
-
 --------------------------------------------------------
 
 ADD-ON DECISION — DIRECT MAIL, FULFILLED BY LOB (approved Dec 3, 2026; in development, pilot-gated)
@@ -100,8 +103,6 @@ Direct Mail is an approved add-on in development. Agents build postcard and lett
 • Status integrity: piece status comes from Lob webhooks only. Below Lob Enterprise there is no "mailed" event, so the timeline is submitted → rendered → in transit → delivered, or returned / failed with Lob's reason. No manual status controls; test-environment mock events are always labeled MOCK.
 • Claims rule: Direct Mail is pilot-only (Casey's Property Group). No public page may advertise Direct Mail until the pilot's test campaign, proof review, operator-approved live batch, and real scan attribution all verify. Until then no other workspace can enable it, and live pilot sends need the operator's approval of each exact total.
 • Its AgentStack add-on price is not set yet. It is not sold or billed through AgentStack until that price is approved; Lob's fulfillment charges are never billed through AgentStack in any case.
-
---------------------------------------------------------
 
 REBUILD THE WEBSITE AROUND THE AGENTSTACK METHOD™
 
@@ -477,3 +478,13 @@ The final product should position AgentStack as:
 Every design, interaction, workflow, and piece of copy should reinforce this positioning consistently across the entire application.
 
 This is a full product repositioning — it touches the landing page, onboarding, dashboard, settings, and copy across the entire app. The highest-impact starting point is the landing page since that's the first thing prospects see, and we've been iterating on it.
+
+## Prompt 49 — Direct Mail settings discoverability in CPG #1001 (Dec 5, 2026)
+
+**Finding and resolution:** The CPG workspace (#1001, ID `DyjZ7qC8gHHcTWeCXr9d`) was on the Direct Mail pilot allowlist, and the agency feature flag was enabled. The Direct Mail connection controls were present lower down in Workspace Settings → Direct Mail, below the setup checklist; the “Open Direct Mail settings” action landed at the section heading instead of the credential fields, making the controls appear absent. No workspace-specific hard-coding or gate change was needed. PR #165 changes the Direct Mail page and Zack's matching action to link directly to the key fields (`#dm-keys`).
+
+**Production status:** PR #165 was merged as commit `d4e963254a26ee34beb5aa7a74b523a3d28a41b9`. Vercel's Production deployment reached READY at 2026-12-05 23:29:15 UTC (deployment `dpl_Amdb4eEv6apHzJbArorUMx6cVydz`; alias `agentstackcrm.app`). The deployment returned HTTP 200 for the CPG Direct Mail route, which redirected the unauthenticated verification request to login. A CPG #1001 Workspace Settings screenshot showed the Test/Live key fields, webhook URL and signing-secret fields, Lob plan, return-address form, and Save control. The screenshot was taken in the signed-in CPG session before the deployment became READY; a post-deploy authenticated click-through of the updated link remains unverified.
+
+**Checklist clarification:** The app-shell Setup count of 2/6 refers to the AgentStack Method onboarding checklist, not Direct Mail setup. Respond is complete because Speed-to-Lead is enabled; Nurture is complete because the local search campaign task is marked done. The Direct Mail-specific setup checklist on the fresh CPG settings view remained 0/6.
+
+**Pilot guardrail:** No Lob key or webhook secret was entered or saved, no settings were changed, and no campaign was created. Continue Prompt 48 only in CPG #1001 and recreate all pilot work from that workspace's own state. Never transfer Main #1000 credentials, webhook secrets, checklist state, or campaign artifacts into CPG.
