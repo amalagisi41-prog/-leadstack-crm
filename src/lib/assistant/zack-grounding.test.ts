@@ -45,6 +45,8 @@ describe("Zack product guide", () => {
     expect(ZACK_PRODUCT_KB).toMatch(/AgentStack is the texting ISV/);
     expect(ZACK_PRODUCT_KB).toMatch(/never use the platform root as a sender/);
     expect(ZACK_PRODUCT_KB).toMatch(/does NOT submit to carriers/);
+    expect(ZACK_PRODUCT_KB).toMatch(/Carrier submission is not available yet, and nothing is sent automatically after step 5/);
+    expect(ZACK_PRODUCT_KB).toMatch(/do not imply a carrier will submit, review, or approve it after the user finishes the wizard/);
     expect(ZACK_PRODUCT_KB).toMatch(/Connecting SMS does NOT register/);
   });
   it("gives Review Requests as a how-to", () => {
@@ -56,6 +58,7 @@ describe("Zack product guide", () => {
     expect(ZACK_PRODUCT_KB).toContain("Do not describe Meta as hosting the AgentStack inbox.");
     expect(ZACK_PRODUCT_KB).toContain("Do not say AgentStack collects card details");
     expect(ZACK_PRODUCT_KB).toContain("Proof approval and cost confirmation happen inside AgentStack.");
+    expect(ZACK_PRODUCT_KB).toMatch(/workspace owner reviews the itemized estimate and confirms the total inside AgentStack before submitting/);
   });
   it("names the real buttons", () => {
     expect(ZACK_PRODUCT_KB).toContain("Import CSV");
