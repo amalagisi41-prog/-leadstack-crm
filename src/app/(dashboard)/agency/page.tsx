@@ -21,6 +21,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { InternalHealthTab } from "@/components/agency/status-tab";
 import { CustomerStatusTab } from "@/components/agency/customer-status-tab";
 import type { CustomerStatusItem } from "@/lib/agency/customer-status";
+import { getWorkspaceDisplayName } from "@/lib/agency/workspace-display-name";
 import { SubAccountManageDialog } from "@/components/agency/sub-account-manage-dialog";
 import { LANDING_VARIANT } from "@/config/landing";
 import type { SubAccountDoc } from "@/types";
@@ -72,13 +73,22 @@ function AgencyHomeContent() {
   const attemptedRepair = useRef(false);
   const isOwner = agencyRole === "owner";
 
-  const visible = memberships.filter((m) =>
-    (m.name ?? "").toLowerCase().includes(filter.trim().toLowerCase())
-  );
-
-  // Full sub-account docs (owner only) — needed so the Manage dialog has the
-  // current feature-gate state. The cards themselves render from memberships.
+  // Agency owners use canonical workspace documents for the visible names.
+  // The membership rows are a navigation index and can lag behind a rename.
   const [subs, setSubs] = useState<SubAccountDoc[]>([]);
+  const [subsLoadState, setSubsLoadState] = useState<"loading" | "ready" | "error">("loading");
+  const subsById = new Map(subs.map((sub) => [sub.id, sub]));
+  const visible = memberships
+    .map((membership) => ({
+      ...membership,
+      displayName: getWorkspaceDisplayName(
+        membership.name,
+        subsById.get(membership.subAccountId)?.name,
+      ),
+    }))
+    .filter((membership) =>
+      membership.displayName.toLowerCase().includes(filter.trim().toLowerCase())
+    );
   // Customer Status (plain-language connect prompts) + whether this owner is
   // the deployment operator, who alone also gets the Internal health tab.
   const [customerStatus, setCustomerStatus] = useState<{
@@ -93,16 +103,24 @@ function AgencyHomeContent() {
   useEffect(() => {
     if (!isOwner || !agencyId) {
       setSubs([]);
+      setSubsLoadState("ready");
       return;
     }
+    setSubsLoadState("loading");
     const q = query(
       collection(getFirebaseDb(), "subAccounts"),
       where("agencyId", "==", agencyId)
     );
     const unsub = onSnapshot(
       q,
-      (snap) => setSubs(snap.docs.map((d) => d.data() as SubAccountDoc)),
-      (err) => console.error("[agency] sub-account listen failed", err)
+      (snap) => {
+        setSubs(snap.docs.map((d) => ({ ...d.data(), id: d.id }) as SubAccountDoc));
+        setSubsLoadState("ready");
+      },
+      (err) => {
+        console.error("[agency] sub-account listen failed", err);
+        setSubsLoadState("error");
+      }
     );
     return () => unsub();
   }, [isOwner, agencyId]);
@@ -307,7 +325,15 @@ function AgencyHomeContent() {
               )}
             </div>
 
-            {memberships.length === 0 ? (
+            {isOwner && subsLoadState === "loading" ? (
+              <div className="bg-background text-muted-foreground rounded-lg border border-dashed p-6 text-center text-sm" role="status">
+                Loading workspace names…
+              </div>
+            ) : isOwner && subsLoadState === "error" ? (
+              <div className="bg-background text-muted-foreground rounded-lg border border-dashed p-6 text-center text-sm" role="alert">
+                We couldn&apos;t load the current workspace names. Refresh this page to try again.
+              </div>
+            ) : memberships.length === 0 ? (
               <div className="bg-background text-muted-foreground rounded-lg border border-dashed p-6 text-center text-sm">
                 You don&apos;t have access to any sub-accounts yet.
                 {isOwner && (
@@ -334,7 +360,7 @@ function AgencyHomeContent() {
                       <div>
                         <div className="flex items-baseline gap-2 pr-16">
                           <p className="text-sm font-medium">
-                            {m.name || "Untitled"}
+                            {m.displayName}
                           </p>
                         </div>
                         <p className="text-muted-foreground text-[11px] tracking-wide uppercase">
