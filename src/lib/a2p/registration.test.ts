@@ -47,6 +47,6 @@ describe("a2p registration", () => {
     expect(a2pTrackFor("llc")).toBe("standard");
   });
   it("summarises empty state honestly", () => {
-    expect(a2pSummary(null, false).label).toBe("0 of 3 setup steps done");
+    expect(a2pSummary(null, false).label).toBe("0 of 3 required sections complete");
   });
 });
