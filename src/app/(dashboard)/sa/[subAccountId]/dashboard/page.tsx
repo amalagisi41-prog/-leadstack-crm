@@ -45,6 +45,7 @@ import { NewDealDialog } from "@/components/pipeline/new-deal-dialog";
 import { cn } from "@/lib/utils";
 import { useMethodProgress } from "@/hooks/use-method-progress";
 import { SetupProgressCard } from "@/components/onboarding/setup-progress-card";
+import { MarketMeterCard } from "@/components/market-meter/market-meter-card";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const STALLED_AFTER_MS = 7 * DAY_MS;
@@ -869,6 +870,7 @@ export default function DashboardPage() {
               </div>
 
               <div className="space-y-4">
+                <MarketMeterCard subAccountId={subAccountId} />
                 <ScheduleCard
                   todayEvents={todayEvents}
                   tomorrowCount={tomorrowEvents.length}

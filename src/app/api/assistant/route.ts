@@ -10,6 +10,9 @@ import {
 } from "@/lib/comms/ai/openrouter";
 import { productGuideFor } from "@/lib/assistant/product-guide";
 import { fairHousingContext } from "@/lib/assistant/fair-housing-screen";
+import { loadWorkspaceMeter } from "@/lib/market-meter/store";
+import { primaryTownFromServiceArea } from "@/lib/market-meter/geography";
+import { asksAboutMarketConditions, meterAnswer, meterCoversQuestion } from "@/lib/market-meter/reading";
 import { directMailVendorRoleAnswer } from "@/lib/assistant/direct-mail-vendor-answer";
 import { metaAppConfigured } from "@/lib/comms/meta";
 import { checkAdviceBoundaries } from "@/lib/assistant/advice-boundaries";
@@ -44,6 +47,7 @@ import { listMemory } from "@/lib/assistant/memory-store";
 import { searchWebDetailed, type WebSearchStatus } from "@/lib/firecrawl/client";
 import {
   buildSearchQuery,
+  geographyFromQuestion,
   needsWebResearch,
   resolveGeography,
   toSources,
@@ -285,7 +289,21 @@ export async function POST(request: Request) {
     context += memoryContext(memory);
     // Live web research for questions about the world outside the workspace.
     // Workspace state above always wins; web sources are data, cited, dated.
-    if (needsWebResearch(question)) {
+    // Market Meter: "how's the market" for the workspace's own market is
+    // answered from the stored reading, word for word, never re-researched.
+    if (asksAboutMarketConditions(question)) {
+      const meter = await loadWorkspaceMeter(subAccountId);
+      const workspaceTown = primaryTownFromServiceArea(
+        snap.exists ? ((snap.data() as Partial<BusinessProfileContent>).serviceAreas ?? "") : "",
+      )?.name;
+      if (meterCoversQuestion(meter, geographyFromQuestion(question), workspaceTown)) {
+        if (meter.state === "reading") {
+          return NextResponse.json({ answer: meterAnswer(meter), action: null, links: [], marketMeter: meter });
+        }
+        context += `\n\nMARKET METER: ${meterAnswer(meter)} Say so in one sentence, then answer from WEB SOURCES under the web research rules.`;
+      }
+    }
+    if (needsWebResearch(question) || asksAboutMarketConditions(question)) {
       const serviceAreas = snap.exists
         ? ((snap.data() as Partial<BusinessProfileContent>).serviceAreas ?? "")
         : "";
