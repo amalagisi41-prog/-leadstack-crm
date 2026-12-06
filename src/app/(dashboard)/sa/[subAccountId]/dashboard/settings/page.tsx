@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
+import dynamic from "next/dynamic";
 import { CreditCard, Download } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { usePipelineStages } from "@/hooks/use-pipeline-stages";
@@ -18,25 +19,14 @@ import { SubAccountBrandingSection } from "@/components/settings/sub-account-bra
 import { SubAccountContactSection } from "@/components/settings/sub-account-contact-section";
 import { SubAccountMembersSection } from "@/components/settings/sub-account-members-section";
 import { SubAccountTerritoriesSection } from "@/components/settings/sub-account-territories-section";
-import { SubAccountCustomFieldsSection } from "@/components/settings/sub-account-custom-fields-section";
 import { SubAccountPipelineSection } from "@/components/settings/sub-account-pipeline-section";
-import { SubAccountSmsSection } from "@/components/settings/sub-account-sms-section";
-import { SubAccountA2pSection } from "@/components/settings/sub-account-a2p-section";
-import { SubAccountMetaSection } from "@/components/settings/sub-account-meta-section";
-import { SubAccountEmailDomainSection } from "@/components/settings/sub-account-email-domain-section";
-import { EmailSetupWizardDialog } from "@/components/settings/email-setup-wizard-dialog";
 import { ZackMemorySection } from "@/components/settings/zack-memory-section";
-import { SubAccountGoogleReviewSection } from "@/components/settings/sub-account-google-review-section";
-import { SubAccountDailyBriefingSection } from "@/components/settings/sub-account-daily-briefing-section";
 import { SubAccountIdxSection } from "@/components/settings/sub-account-idx-section";
 import { SubAccountRprSection } from "@/components/settings/sub-account-rpr-section";
 import { SubAccountAddOnsSection } from "@/components/settings/sub-account-add-ons-section";
 import { SubAccountDirectMailSection } from "@/components/settings/sub-account-direct-mail-section";
 import { SubAccountPaymentPortalSection } from "@/components/settings/sub-account-payment-portal-section";
-import { SubAccountApiKeysSection } from "@/components/settings/sub-account-api-keys-section";
-import { SubAccountApiRecipesSection } from "@/components/settings/sub-account-api-recipes-section";
 import { SubAccountCalendarSyncSection } from "@/components/settings/sub-account-calendar-sync-section";
-import { SubAccountWebhooksSection } from "@/components/settings/sub-account-webhooks-section";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { UserDoc, SubscriptionStatus } from "@/types";
@@ -66,6 +56,65 @@ const PLAN_LABEL: Record<SubscriptionStatus, { label: string; tone: string }> =
       tone: "bg-muted text-muted-foreground",
     },
   };
+
+function SettingsSectionLoading() {
+  return (
+    <div
+      className="rounded-2xl border bg-card p-5 text-sm text-muted-foreground"
+      role="status"
+      aria-live="polite"
+    >
+      Loading settings…
+    </div>
+  );
+}
+
+// Settings panels are split by tab. Radix mounts only the active tab, so
+// messaging, API, and custom-field code is fetched when the user opens it.
+const SubAccountCustomFieldsSection = dynamic(
+  () => import("@/components/settings/sub-account-custom-fields-section").then((module) => module.SubAccountCustomFieldsSection),
+  { loading: SettingsSectionLoading },
+);
+const SubAccountSmsSection = dynamic(
+  () => import("@/components/settings/sub-account-sms-section").then((module) => module.SubAccountSmsSection),
+  { loading: SettingsSectionLoading },
+);
+const SubAccountA2pSection = dynamic(
+  () => import("@/components/settings/sub-account-a2p-section").then((module) => module.SubAccountA2pSection),
+  { loading: SettingsSectionLoading },
+);
+const SubAccountMetaSection = dynamic(
+  () => import("@/components/settings/sub-account-meta-section").then((module) => module.SubAccountMetaSection),
+  { loading: SettingsSectionLoading },
+);
+const SubAccountEmailDomainSection = dynamic(
+  () => import("@/components/settings/sub-account-email-domain-section").then((module) => module.SubAccountEmailDomainSection),
+  { loading: SettingsSectionLoading },
+);
+const EmailSetupWizardDialog = dynamic(
+  () => import("@/components/settings/email-setup-wizard-dialog").then((module) => module.EmailSetupWizardDialog),
+  { loading: SettingsSectionLoading },
+);
+const SubAccountGoogleReviewSection = dynamic(
+  () => import("@/components/settings/sub-account-google-review-section").then((module) => module.SubAccountGoogleReviewSection),
+  { loading: SettingsSectionLoading },
+);
+const SubAccountDailyBriefingSection = dynamic(
+  () => import("@/components/settings/sub-account-daily-briefing-section").then((module) => module.SubAccountDailyBriefingSection),
+  { loading: SettingsSectionLoading },
+);
+const SubAccountApiKeysSection = dynamic(
+  () => import("@/components/settings/sub-account-api-keys-section").then((module) => module.SubAccountApiKeysSection),
+  { loading: SettingsSectionLoading },
+);
+const SubAccountApiRecipesSection = dynamic(
+  () => import("@/components/settings/sub-account-api-recipes-section").then((module) => module.SubAccountApiRecipesSection),
+  { loading: SettingsSectionLoading },
+);
+const SubAccountWebhooksSection = dynamic(
+  () => import("@/components/settings/sub-account-webhooks-section").then((module) => module.SubAccountWebhooksSection),
+  { loading: SettingsSectionLoading },
+);
 
 export default function SettingsPage() {
   const { user, role } = useAuth();
@@ -532,10 +581,12 @@ export default function SettingsPage() {
         </TabsContent>
       </Tabs>
 
-      <EmailSetupWizardDialog
-        open={emailSetupOpen}
-        onOpenChange={setEmailSetupOpen}
-      />
+      {emailSetupOpen && (
+        <EmailSetupWizardDialog
+          open={emailSetupOpen}
+          onOpenChange={setEmailSetupOpen}
+        />
+      )}
     </div>
   );
 }
