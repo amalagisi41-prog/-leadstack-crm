@@ -98,9 +98,15 @@ describe("workspaceStateContext", () => {
     expect(disconnected).toContain("Facebook & Instagram: not connected.");
   });
   it("never reports carrier registration", () => {
-    const t = workspaceStateContext({ twilioConfig: { enabled: true, fromNumber: "+12035550100" } });
+    const t = workspaceStateContext({
+      twilioConfig: { enabled: true, fromNumber: "+12035550100" },
+      a2pRegistration: {},
+    });
     expect(t).toContain("connected, texting from +12035550100");
     expect(t).toContain("Not submitted to carriers");
+    expect(t).toContain("Required info checklist: 1 of 3 required sections complete");
+    expect(t).toContain("registration wizard has five screens");
+    expect(t).not.toContain("Wizard progress:");
     expect(t).toContain("Log only, 3-day delay");
     expect(t).toContain("NOT set");
   });
