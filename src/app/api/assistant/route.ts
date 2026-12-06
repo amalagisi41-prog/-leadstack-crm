@@ -9,6 +9,7 @@ import {
   type AiChatMessage,
 } from "@/lib/comms/ai/openrouter";
 import { ZACK_PRODUCT_KB } from "@/lib/assistant/zack-kb";
+import { directMailVendorRoleAnswer } from "@/lib/assistant/direct-mail-vendor-answer";
 import { metaAppConfigured } from "@/lib/comms/meta";
 import { checkAdviceBoundaries } from "@/lib/assistant/advice-boundaries";
 import { CLARIFY_POLICY_PROMPT } from "@/lib/assistant/clarify";
@@ -352,6 +353,19 @@ export async function POST(request: Request) {
     }
   }
   context += screenContext(body.screenContext);
+
+  // Provider responsibilities and cost approval are fixed product facts. Do
+  // not leave them to free-form generation when a Direct Mail workspace asks.
+  if (dmActive) {
+    const vendorAnswer = directMailVendorRoleAnswer(question);
+    if (vendorAnswer) {
+      return NextResponse.json({
+        answer: vendorAnswer,
+        action: null,
+        links: [...dmLinks, ...linksForAnswer(vendorAnswer, subAccountId)].slice(0, 3),
+      });
+    }
+  }
 
   // Recall comes from the store verbatim, never a paraphrase that could invent.
   if (subAccountId && asksForRecall(question)) {
