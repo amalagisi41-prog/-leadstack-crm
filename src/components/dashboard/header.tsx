@@ -187,13 +187,7 @@ export function Header({ onMenuClick, onOpenSearch }: HeaderProps) {
           >
             <Building2 className="h-3.5 w-3.5" />
             <span className="max-w-[160px] truncate">
-              {activeMembership
-                ? `${
-                    activeMembership.accountNumber !== undefined
-                      ? `#${activeMembership.accountNumber} `
-                      : ""
-                  }${activeMembership.name}`
-                : "Pick sub-account"}
+              {activeMembership?.name || "Pick workspace"}
             </span>
             <ChevronDown className="h-3 w-3" />
           </DropdownMenuTrigger>
@@ -207,14 +201,7 @@ export function Header({ onMenuClick, onOpenSearch }: HeaderProps) {
                 onClick={() => handleSwitchSubAccount(m.subAccountId)}
                 className="flex items-center justify-between gap-2"
               >
-                <span className="flex min-w-0 items-baseline gap-2">
-                  {m.accountNumber !== undefined && (
-                    <span className="text-muted-foreground font-mono text-[10px]">
-                      #{m.accountNumber}
-                    </span>
-                  )}
-                  <span className="truncate">{m.name || m.subAccountId}</span>
-                </span>
+                <span className="truncate">{m.name || "Workspace"}</span>
                 {m.subAccountId === activeSubId && (
                   <Check className="text-primary h-3.5 w-3.5 shrink-0" />
                 )}

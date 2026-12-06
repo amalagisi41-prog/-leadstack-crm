@@ -3,6 +3,7 @@ import {
   checkKeyInput,
   classifyLobKeyError,
   computeDirectMailSetup,
+  directMailConnectionState,
   containsApiKey,
   directMailSetupContext,
   FAILURE_FIXES,
@@ -14,6 +15,27 @@ const paths = { settings: "/sa/x/dashboard/settings", newCampaign: "/sa/x/market
 const statusOf = (p: ReturnType<typeof computeDirectMailSetup>, id: string) => p.steps.find((s) => s.id === id)!.status;
 
 describe("Direct Mail setup state", () => {
+  it("summarizes the exact checklist state for the Connect card and Zack", () => {
+    const empty = computeDirectMailSetup({}, paths);
+    expect(directMailConnectionState(empty)).toBe("not_connected");
+
+    const testOnly = computeDirectMailSetup({ connected: true, testKeyLast4: "ab12" }, paths);
+    expect(directMailConnectionState(testOnly)).toBe("test");
+
+    const liveReady = computeDirectMailSetup({
+      connected: true,
+      testKeyLast4: "ab12",
+      liveKeyLast4: "cd34",
+      webhookVerified: true,
+    }, paths);
+    expect(directMailConnectionState(liveReady)).toBe("connected");
+
+    const failed = computeDirectMailSetup({
+      lastConnectionError: { field: "testApiKey", code: "key_rejected", message: "Rejected", at: "2026-12-05T00:00:00.000Z" },
+    }, paths);
+    expect(directMailConnectionState(failed)).toBe("needs_attention");
+  });
+
   it("starts at creating the Lob account", () => {
     const p = computeDirectMailSetup({}, paths);
     expect(p.currentStepId).toBe("account");

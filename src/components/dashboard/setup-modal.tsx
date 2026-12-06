@@ -20,6 +20,7 @@ import { WelcomeVideoDialog } from "@/components/onboarding/welcome-video-dialog
 import { methodStepForSetupStep } from "@/lib/onboarding/method";
 import { setupHubHref } from "@/lib/onboarding/setup-hub-href";
 import { googleAccountConnectPath } from "@/lib/google/account-connect-path";
+import { metaCanInbox } from "@/lib/comms/meta-capabilities";
 import type { SubAccountDoc } from "@/types/tenancy";
 import {
   SETUP_STEP_ORDER,
@@ -359,7 +360,7 @@ export function SetupModal({
   const socialGateOn =
     subAccount.metaInboxEnabledByAgency === true ||
     subAccount.socialPlannerEnabledByAgency === true;
-  const socialDone = subAccount.metaConfig?.connected === true;
+  const socialDone = metaCanInbox(subAccount.metaConfig ?? null);
 
 
 
