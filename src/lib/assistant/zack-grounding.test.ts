@@ -101,6 +101,9 @@ describe("workspaceStateContext", () => {
     const t = workspaceStateContext({ twilioConfig: { enabled: true, fromNumber: "+12035550100" } });
     expect(t).toContain("connected, texting from +12035550100");
     expect(t).toContain("Not submitted to carriers");
+    expect(t).toContain("Required info checklist: 0 of 3 required sections complete");
+    expect(t).toContain("registration wizard has five screens");
+    expect(t).not.toContain("Wizard progress:");
     expect(t).toContain("Log only, 3-day delay");
     expect(t).toContain("NOT set");
   });
