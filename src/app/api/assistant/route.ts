@@ -165,7 +165,7 @@ function productGuideFor(question: string, currentPath: string): string {
     [/gohighlevel|highlevel|ghl|import|transfer/, /other setup paths/i],
     [/\bsms\b|text|a2p|10dlc|twilio|phone number|carrier/, /texting \(sms\)/i],
     [/review/, /review requests/i],
-    [/\\blob\\b|twilio|meta|stripe|provider|vendor/i, /vendor roles/i],
+    [/lob|twilio|meta|stripe|provider|vendor/i, /vendor roles/i],
     [/compliance|fair housing|legal|tax|financial/, /real-estate compliance/i],
     [
       /contact|lead|form|booking|calendar|follow-up|conversation/,
