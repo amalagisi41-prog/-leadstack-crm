@@ -198,3 +198,72 @@ export async function getCrawlStatus(jobId: string): Promise<CrawlStatusResult> 
 
   return { status, markdown, pageCount: pages.length };
 }
+
+// ============================================================
+// Web search — used by Zack's live web research (Prompt 54)
+// ============================================================
+
+export interface WebSearchResult {
+  url: string;
+  title: string | null;
+  description: string | null;
+  markdown: string | null;
+  /** Publication / modification date when the page declares one. */
+  publishedAt: string | null;
+}
+
+/**
+ * Firecrawl /v1/search: web search plus the main content of each hit.
+ * Returns [] on any failure — research is enrichment, never a blocker.
+ */
+export async function searchWeb(
+  query: string,
+  opts: { limit?: number; timeoutMs?: number } = {},
+): Promise<WebSearchResult[]> {
+  const apiKey = process.env.FIRECRAWL_API_KEY?.trim();
+  if (!apiKey) return [];
+  try {
+    const res = await fetch(`${FIRECRAWL_BASE}/v1/search`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+      body: JSON.stringify({
+        query,
+        limit: opts.limit ?? 5,
+        country: "us",
+        scrapeOptions: { formats: ["markdown"], onlyMainContent: true },
+      }),
+      signal: AbortSignal.timeout(opts.timeoutMs ?? 20_000),
+    });
+    if (!res.ok) return [];
+    const json = (await res.json()) as {
+      data?: Array<{
+        url?: string;
+        title?: string;
+        description?: string;
+        markdown?: string;
+        metadata?: Record<string, unknown>;
+      }>;
+    };
+    return (json.data ?? [])
+      .filter((d) => typeof d.url === "string")
+      .map((d) => {
+        const m = d.metadata ?? {};
+        const pick = (k: string) => (typeof m[k] === "string" ? (m[k] as string) : null);
+        return {
+          url: d.url as string,
+          title: d.title ?? pick("title"),
+          description: d.description ?? pick("description"),
+          markdown: d.markdown ?? null,
+          publishedAt:
+            pick("publishedTime") ??
+            pick("article:published_time") ??
+            pick("modifiedTime") ??
+            pick("article:modified_time") ??
+            pick("dateModified") ??
+            pick("datePublished"),
+        };
+      });
+  } catch {
+    return [];
+  }
+}
