@@ -165,8 +165,27 @@ export function ZackMemorySection() {
                     <p className="text-sm">{e.fact}</p>
                     <p className="text-muted-foreground mt-1 text-xs">
                       {describeSource(e.source)} · Updated {new Date(e.updatedAt).toLocaleDateString()}
-                      {e.history?.length ? ` · ${e.history.length} earlier version${e.history.length === 1 ? "" : "s"}` : ""}
                     </p>
+                    {e.history?.length ? (
+                      <details className="mt-2 rounded-lg border bg-muted/20 px-3 py-2">
+                        <summary className="cursor-pointer text-xs font-medium">
+                          View {e.history.length} earlier version{e.history.length === 1 ? "" : "s"}
+                        </summary>
+                        <ol className="mt-2 space-y-2">
+                          {[...e.history].reverse().map((version, index) => (
+                            <li
+                              key={`${version.replacedAt}-${index}`}
+                              className="border-l-2 pl-3"
+                            >
+                              <p className="text-sm">{version.fact}</p>
+                              <p className="text-muted-foreground mt-0.5 text-xs">
+                                {categoryLabel(version.category)} · {describeSource(version.source)} · Replaced {new Date(version.replacedAt).toLocaleString()}
+                              </p>
+                            </li>
+                          ))}
+                        </ol>
+                      </details>
+                    ) : null}
                   </div>
                   <div className="flex shrink-0 gap-1">
                     <Button size="icon" variant="ghost" aria-label={`Edit "${e.fact}"`} onClick={() => { setEditing(e.id); setAdding(false); setDraft({ fact: e.fact, category: e.category }); }}>
