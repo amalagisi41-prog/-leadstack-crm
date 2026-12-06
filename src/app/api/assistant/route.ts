@@ -40,6 +40,15 @@ import { summarizeOnboardingCompletion } from "@/lib/onboarding/completion";
 import { computeMethodProgress, methodInputsFor } from "@/lib/onboarding/method";
 import type { SubAccountDoc } from "@/types/tenancy";
 import { listMemory } from "@/lib/assistant/memory-store";
+import { searchWeb } from "@/lib/firecrawl/client";
+import {
+  buildSearchQuery,
+  needsWebResearch,
+  resolveGeography,
+  toSources,
+  webSourcesBlock,
+  type ResearchSource,
+} from "@/lib/assistant/web-research";
 import {
   asksAboutDirectMail,
   asksToVerify,
@@ -265,6 +274,7 @@ export async function POST(request: Request) {
   let context = "";
   let currentTransfer: Partial<WebsiteTransferDoc> | null = null;
   let memory: MemoryEntry[] = [];
+  let webSources: ResearchSource[] = [];
   let dmConflicts: string[] = [];
   let dmLinks: { label: string; href: string }[] = [];
   let dmActive = false;
@@ -306,6 +316,21 @@ export async function POST(request: Request) {
       console.warn("[assistant] memory unavailable", err);
     }
     context += memoryContext(memory);
+    // Live web research for questions about the world outside the workspace.
+    // Workspace state above always wins; web sources are data, cited, dated.
+    if (needsWebResearch(question)) {
+      const serviceAreas = snap.exists
+        ? ((snap.data() as Partial<BusinessProfileContent>).serviceAreas ?? "")
+        : "";
+      const geo = resolveGeography(
+        question,
+        serviceAreas,
+        memory.filter((m) => m.category === "market").map((m) => m.fact),
+      );
+      const query = buildSearchQuery(question, geo);
+      webSources = toSources(await searchWeb(query, { limit: 6 }));
+      context += webSourcesBlock(webSources, geo, query);
+    }
     // Direct Mail setup: always read live state for setup questions.
     const ws = workspaceSnap.data() as SubAccountDoc | undefined;
     if (ws?.directMailEnabledByAgency === true && asksAboutDirectMail(question, currentPath)) {

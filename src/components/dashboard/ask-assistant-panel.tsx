@@ -33,6 +33,15 @@ import type { ZackLink } from "@/lib/assistant/zack-screens";
 import { ZackMarkdown } from "@/components/assistant/zack-markdown";
 import { redactApiKeys } from "@/lib/direct-mail/setup-guide";
 
+interface WebSource {
+  n: number;
+  url: string;
+  title: string;
+  tier: string;
+  publishedAt: string | null;
+  stale: boolean;
+}
+
 /**
  * "Ask Zack" — the operator's AI assistant, available on every
  * dashboard page as a right-hand slide-over. Opened from the header pill or
@@ -93,6 +102,7 @@ interface Msg {
   content: string;
   action?: ZackAction | null;
   links?: ZackLink[];
+  sources?: WebSource[];
 }
 
 interface MediaAttachment {
@@ -215,6 +225,7 @@ export function AskAssistantPanel() {
           error?: string;
           action?: ZackAction | null;
           links?: ZackLink[];
+          sources?: WebSource[];
         };
         setMessages((m) => [
           ...m,
@@ -226,6 +237,7 @@ export function AskAssistantPanel() {
                 : (data.error ?? "Something went wrong — try again."),
             action: res.ok ? data.action : null,
             links: res.ok ? data.links ?? [] : [],
+            sources: res.ok ? data.sources ?? [] : [],
           },
         ]);
       } catch {
@@ -495,6 +507,20 @@ export function AskAssistantPanel() {
                 <AssistantBubble>
                   <ZackMarkdown text={m.content} />
                 </AssistantBubble>
+                {m.sources?.length ? (
+                  <ol className="ml-9 space-y-1 text-xs text-muted-foreground" aria-label="Web sources">
+                    {m.sources.map((s) => (
+                      <li key={s.url} className="break-words">
+                        [{s.n}]{" "}
+                        <a href={s.url} target="_blank" rel="noopener noreferrer nofollow" className="underline">
+                          {s.title || new URL(s.url).hostname}
+                        </a>
+                        {s.publishedAt ? ` · ${s.publishedAt.slice(0, 10)}` : " · date unknown"}
+                        {s.stale ? " · older than 90 days" : ""}
+                      </li>
+                    ))}
+                  </ol>
+                ) : null}
                 {m.links?.length ? (
                   <div className="ml-9 flex flex-wrap gap-2">
                     {m.links.map((l) => (
