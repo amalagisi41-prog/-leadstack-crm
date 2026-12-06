@@ -56,6 +56,7 @@ describe("Zack product guide", () => {
     expect(ZACK_PRODUCT_KB).toContain("Do not describe Meta as hosting the AgentStack inbox.");
     expect(ZACK_PRODUCT_KB).toContain("Do not say AgentStack collects card details");
     expect(ZACK_PRODUCT_KB).toContain("Proof approval and cost confirmation happen inside AgentStack.");
+    expect(ZACK_PRODUCT_KB).toMatch(/workspace owner reviews the itemized estimate and confirms the total inside AgentStack before submitting/);
   });
   it("names the real buttons", () => {
     expect(ZACK_PRODUCT_KB).toContain("Import CSV");
