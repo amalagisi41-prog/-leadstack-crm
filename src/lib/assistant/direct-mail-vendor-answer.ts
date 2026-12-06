@@ -8,7 +8,7 @@ export function directMailVendorRoleAnswer(question: string): string | null {
   const asksRoles =
     /\b(who|what|which|provider|role|responsibilit(?:y|ies)|handles?)\b/i.test(question) ||
     /\b(who|what)\s+(?:does|do)\b/i.test(question);
-  if (!asksRoles || !/\blob\b/i.test(question)) return null;
+  if (!asksRoles || !/(?:\bLob\b|Direct Mail)/i.test(question)) return null;
 
   const directMail =
     "For Direct Mail, Lob renders, prints, and mails the pieces and bills your workspace directly through its own Lob account. AgentStack builds the campaign and shows Lob's rendered proof. Before submitting, you review the itemized estimate and confirm the total inside AgentStack; Lob does not confirm the estimate for you. You approve the proof inside AgentStack at step 5 of the campaign builder.";
