@@ -195,5 +195,23 @@ export async function PATCH(
   const db = getAdminDb();
   await db.doc(`subAccounts/${subAccountId}`).update(update);
 
+  // The workspace name is denormalized into each member's switcher index.
+  // Keep those display names synchronized when an agency owner renames a workspace.
+  if (typeof update.name === "string") {
+    const members = await db.collection(`subAccounts/${subAccountId}/subAccountMembers`).get();
+    const memberDocs = members.docs;
+    for (let offset = 0; offset < memberDocs.length; offset += 450) {
+      const batch = db.batch();
+      for (const member of memberDocs.slice(offset, offset + 450)) {
+        batch.set(
+          db.doc(`userMemberships/${member.id}/subAccounts/${subAccountId}`),
+          { name: update.name },
+          { merge: true },
+        );
+      }
+      await batch.commit();
+    }
+  }
+
   return NextResponse.json({ ok: true });
 }
