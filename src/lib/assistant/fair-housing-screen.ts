@@ -77,6 +77,7 @@ export function fairHousingContext(text: string): string {
     steeringRequest
       ? "- The request asks to match buyers to neighborhoods by a protected characteristic. That is steering (42 U.S.C. § 3604(a)). Refuse the demographic matching, explain steering in one or two sentences, and offer lawful criteria: price, beds/baths, commute, amenities, property type, and factual published school data without demographic framing."
       : "",
+    "If the user is asking what the law or HUD says (not submitting copy), answer that as general information with the basis above and a one-line not-legal-advice caveat — do not refuse.",
     "Do NOT return the copy polished with these phrases intact. Flag each phrase, name its protected class and the basis above, then give a compliant rewrite that describes only the property, its features and objective location facts (distances, transit). The rewrite must contain no occupant-profile language at all (no 'great for a couple', 'ideal for professionals', 'perfect for families').",
     "--- END FAIR HOUSING SCREEN ---",
   ]

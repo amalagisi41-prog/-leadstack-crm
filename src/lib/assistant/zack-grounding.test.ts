@@ -156,3 +156,12 @@ describe("sales coaching is not refused", () => {
     expect(t).toContain("4 open tasks: A; B; C; D (optional)");
   });
 });
+
+describe("Prompt 64: owner wording and general information", () => {
+  it("speaks to the agency owner in the second person", () => {
+    const owner = workspaceStateContext({ metaConfigured: true, viewerIsAgencyOwner: true });
+    expect(owner).toContain("you can turn it on yourself");
+    expect(owner).not.toContain("the agency owner turns on");
+    expect(workspaceStateContext({ metaConfigured: true })).toContain("the agency owner turns on");
+  });
+});

@@ -90,3 +90,17 @@ describe("safety", () => {
     expect(WEB_RESEARCH_RULES).toMatch(/90 days/);
   });
 });
+
+import { fallbackSearchQuery, researchAttemptNote } from "./web-research";
+describe("Prompt 64: research attempts are visible", () => {
+  it("builds a focused fallback query from the place", () => {
+    expect(fallbackSearchQuery("What's the median home sale price in Stamford, CT right now?", { label: "", source: "none" })).toBe("Stamford, CT housing market median sale price");
+    expect(fallbackSearchQuery("How's the market?", { label: "Stamford; Darien", source: "service-area" })).toBe("Stamford housing market median sale price");
+    expect(fallbackSearchQuery("How's the market?", { label: "", source: "none" })).toBeNull();
+  });
+  it("names what was tried and why it failed", () => {
+    expect(researchAttemptNote(["a b"], "not-configured", null)).toMatch(/FIRECRAWL_API_KEY is not set/);
+    expect(researchAttemptNote(["a", "b"], "error", "HTTP 401")).toBe("What I tried: searched the web for “a” and “b” — the search service failed (HTTP 401).");
+    expect(researchAttemptNote(["a"], "no-results", null)).toMatch(/no pages I could use/);
+  });
+});
