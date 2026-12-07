@@ -115,6 +115,11 @@ export function SubAccountManageDialog({ subAccount, open, onOpenChange }: Props
   );
   const [idxHidden, setIdxHidden] = useState(initialIdxHidden);
   const [saving, setSaving] = useState(false);
+  // In-dialog review step. Replaces window.confirm, which silently returned
+  // "cancel" on iPhone Safari and under browser automation — the save then
+  // exited with no request and no feedback (Prompt 63).
+  const [reviewing, setReviewing] = useState(false);
+  const [cancelNote, setCancelNote] = useState(false);
   // Whether the deployment has Meta app creds (META_APP_ID/SECRET). null while
   // loading. The FB/IG inbox + Social Planner gates depend on it, so they're
   // grayed out when it's false. Fetched once when the dialog first opens.
@@ -141,6 +146,8 @@ export function SubAccountManageDialog({ subAccount, open, onOpenChange }: Props
   // changes, so consecutive opens don't show stale toggle state.
   useEffect(() => {
     if (open) {
+      setReviewing(false);
+      setCancelNote(false);
       setEmailDomainEnabled(initialEmail);
       setName(initialName);
       setTimezone(initialTimezone);
@@ -236,39 +243,55 @@ export function SubAccountManageDialog({ subAccount, open, onOpenChange }: Props
   // gate OFF (don't trap a legacy enabled state).
   const metaUnconfigured = metaConfigured === false;
 
-  async function handleSave() {
+  const changes: string[] = [];
+  if (identityDirty) changes.push(`workspace identity → ${name.trim()} (${timezone})`);
+  if (emailDirty) changes.push(`dedicated email domain ${emailDomainEnabled ? "on" : "off"}`);
+  if (apiDirty) changes.push(`API access ${apiAccessEnabled ? "on" : "off"}`);
+  if (quotesDirty) changes.push(`quotes & invoices ${quotesEnabled ? "on" : "off"}`);
+  if (broadcastsDirty) changes.push(`broadcasts ${broadcastsEnabled ? "on" : "off"}`);
+  if (outboundDirty) changes.push(`outbound calling ${outboundVoiceEnabled ? "on" : "off"}`);
+  if (whatsappDirty) changes.push(`WhatsApp ${whatsappEnabled ? "on" : "off"}`);
+  if (metaInboxDirty) changes.push(`Meta inbox ${metaInboxEnabled ? "on" : "off"}`);
+  if (websiteDirty) changes.push(`website builder ${websiteEnabled ? "on" : "off"}`);
+  if (websiteStudioDirty) changes.push(`website studio ${websiteStudioEnabled ? "on" : "off"}`);
+  if (socialDirty) changes.push(`social planner ${socialPlannerEnabled ? "on" : "off"}`);
+  if (communityDirty) changes.push(`community ${communityEnabled ? "on" : "off"}`);
+  if (directMailDirty) changes.push(`direct mail ${directMailEnabled ? "on" : "off"}`);
+  if (idxDirty) changes.push(`IDX listings ${idxEnabled ? "on" : "off"}`);
+  if (broadcastsHiddenDirty || websiteHiddenDirty || socialHiddenDirty || communityHiddenDirty || idxHiddenDirty) {
+    changes.push("sidebar visibility overrides");
+  }
+
+  /** Step 1 of Save: validate, then show the change summary in the dialog. */
+  function handleSave() {
     if (!subAccount) return;
+    setCancelNote(false);
     if (!name.trim()) {
+      console.info("[features-access] save not sent: workspace name is empty");
       toast.error("Sub-account name is required.");
       return;
     }
     // A no-op save must not issue an empty PATCH: the API intentionally
     // rejects empty payloads, and closing here guarantees no state change.
     if (!dirty) {
+      console.info("[features-access] save not sent: nothing changed");
+      toast.info("Nothing changed, so there was nothing to save.");
       onOpenChange(false);
       return;
     }
-    const changes: string[] = [];
-    if (identityDirty) changes.push(`workspace identity → ${name.trim()} (${timezone})`);
-    if (emailDirty) changes.push(`dedicated email domain ${emailDomainEnabled ? "on" : "off"}`);
-    if (apiDirty) changes.push(`API access ${apiAccessEnabled ? "on" : "off"}`);
-    if (quotesDirty) changes.push(`quotes & invoices ${quotesEnabled ? "on" : "off"}`);
-    if (broadcastsDirty) changes.push(`broadcasts ${broadcastsEnabled ? "on" : "off"}`);
-    if (outboundDirty) changes.push(`outbound calling ${outboundVoiceEnabled ? "on" : "off"}`);
-    if (whatsappDirty) changes.push(`WhatsApp ${whatsappEnabled ? "on" : "off"}`);
-    if (metaInboxDirty) changes.push(`Meta inbox ${metaInboxEnabled ? "on" : "off"}`);
-    if (websiteDirty) changes.push(`website builder ${websiteEnabled ? "on" : "off"}`);
-    if (websiteStudioDirty) changes.push(`website studio ${websiteStudioEnabled ? "on" : "off"}`);
-    if (socialDirty) changes.push(`social planner ${socialPlannerEnabled ? "on" : "off"}`);
-    if (communityDirty) changes.push(`community ${communityEnabled ? "on" : "off"}`);
-    if (directMailDirty) changes.push(`direct mail ${directMailEnabled ? "on" : "off"}`);
-    if (idxDirty) changes.push(`IDX listings ${idxEnabled ? "on" : "off"}`);
-    if (broadcastsHiddenDirty || websiteHiddenDirty || socialHiddenDirty || communityHiddenDirty || idxHiddenDirty) {
-      changes.push("sidebar visibility overrides");
-    }
-    if (!window.confirm(`Save these changes?\n\n${changes.map((change) => `• ${change}`).join("\n")}`)) {
-      return;
-    }
+    setReviewing(true);
+  }
+
+  /** Back from the review step: no request is sent; changes stay ticked. */
+  function handleReviewBack() {
+    console.info("[features-access] save not sent: cancelled at review", { changes });
+    setReviewing(false);
+    setCancelNote(true);
+  }
+
+  /** Step 2 of Save: the confirmed PATCH. */
+  async function handleConfirmSave() {
+    if (!subAccount) return;
     setSaving(true);
     try {
       // Only send the fields the agency owner actually changed. Keeps the
@@ -451,8 +474,10 @@ export function SubAccountManageDialog({ subAccount, open, onOpenChange }: Props
         parts.push(`When disabled: ${hiddenChanges.join(", ")}.`);
       }
       toast.success(parts.join(" "));
+      setReviewing(false);
       onOpenChange(false);
     } catch (err) {
+      setReviewing(false);
       toast.error(err instanceof Error ? err.message : "Failed to save.");
     } finally {
       setSaving(false);
@@ -734,26 +759,51 @@ export function SubAccountManageDialog({ subAccount, open, onOpenChange }: Props
           </div>
         )}
 
-        <DialogFooter>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => onOpenChange(false)}
-            disabled={saving}
-          >
-            Cancel
-          </Button>
-          <Button size="sm" onClick={handleSave} disabled={!dirty || saving}>
-            {saving ? (
-              <>
-                <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
-                Saving…
-              </>
-            ) : (
-              "Save"
-            )}
-          </Button>
-        </DialogFooter>
+        {cancelNote && !reviewing && (
+          <p role="status" className="rounded-lg border bg-muted/40 p-3 text-sm" data-testid="save-cancelled-note">
+            Save cancelled — your changes are still here. Nothing was saved.
+          </p>
+        )}
+
+        {reviewing ? (
+          <div role="region" aria-label="Review changes" className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-4" data-testid="review-changes">
+            <p className="text-sm font-semibold">Review changes</p>
+            <ul className="space-y-1 text-sm">
+              {changes.map((c) => (
+                <li key={c}>• {c}</li>
+              ))}
+            </ul>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button variant="outline" size="sm" onClick={handleReviewBack} disabled={saving}>
+                Back
+              </Button>
+              <Button size="sm" onClick={() => void handleConfirmSave()} disabled={saving}>
+                {saving ? (
+                  <>
+                    <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                    Saving…
+                  </>
+                ) : (
+                  "Confirm save"
+                )}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <DialogFooter>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onOpenChange(false)}
+              disabled={saving}
+            >
+              Cancel
+            </Button>
+            <Button size="sm" onClick={handleSave} disabled={!dirty || saving}>
+              Save
+            </Button>
+          </DialogFooter>
+        )}
       </DialogContent>
     </Dialog>
   );
