@@ -5,6 +5,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase/admin";
 import { requireSubAccountAdmin } from "@/lib/auth/require-tenancy";
 import { emailIsConfigured, sendEmail } from "@/lib/comms/resend";
+import { googleWorkspaceIsConfigured } from "@/lib/comms/google-workspace";
 import { emitWebhookEvent } from "@/lib/api/webhooks/dispatch";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -139,7 +140,16 @@ export async function POST(
   // admin can still copy the link from the UI and share it manually.
   let mailed = false;
   let mailError: string | null = null;
-  if (emailIsConfigured()) {
+  const viaGmail = googleWorkspaceIsConfigured(sub?.googleWorkspaceConfig);
+  if (!emailIsConfigured() && !viaGmail) {
+    // Name what's missing (never a value) so the admin sees why no email went.
+    const missing = [
+      !process.env.RESEND_API_KEY?.trim() && "RESEND_API_KEY",
+      !process.env.EMAIL_FROM?.trim() && "EMAIL_FROM",
+    ].filter(Boolean);
+    mailError = `Email sending isn't set up on this deployment (${missing.join(" and ")} not set).`;
+  }
+  if (emailIsConfigured() || viaGmail) {
     try {
       const inviterSnap = await db.doc(`users/${access.uid}`).get();
       const inviterData = inviterSnap.data() ?? {};
@@ -170,7 +180,8 @@ export async function POST(
       });
       mailed = true;
     } catch (err) {
-      mailError = err instanceof Error ? err.message : String(err);
+      const reason = err instanceof Error ? err.message : String(err);
+      mailError = `${viaGmail ? "Gmail" : "Resend"} rejected the email: ${reason.slice(0, 300)}`;
       console.warn(
         "[invite] sendEmail failed — invite still created",
         mailError,
