@@ -145,6 +145,7 @@ export function SubAccountMembersSection() {
       const payload = (await res.json().catch(() => ({}))) as {
         error?: string;
         mailed?: boolean;
+        mailError?: string | null;
         inviteUrl?: string;
       };
       if (!res.ok) throw new Error(payload.error ?? "Could not invite");
@@ -154,16 +155,20 @@ export function SubAccountMembersSection() {
       } else if (payload.inviteUrl) {
         // Resend isn't configured (or send failed) — copy the link so the
         // admin can share it manually without leaving the page.
+        const reason = payload.mailError ?? "The email couldn't be sent.";
+        let copied = false;
         try {
           await navigator.clipboard.writeText(payload.inviteUrl);
-          toast.success(
-            `Invite created — link copied. Share it with the invitee.`,
-          );
+          copied = true;
         } catch {
-          toast.success(
-            `Invite created — copy and share the link from Pending invites below.`,
-          );
+          copied = false;
         }
+        toast.warning(`Invite created, but not emailed. ${reason}`, {
+          description: copied
+            ? "The invite link is copied — share it with the invitee."
+            : "Copy and share the link from Pending invites below.",
+          duration: 15000,
+        });
       } else {
         toast.success(`Invited ${email}`);
       }
