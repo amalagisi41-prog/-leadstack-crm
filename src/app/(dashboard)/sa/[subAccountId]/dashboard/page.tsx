@@ -861,7 +861,12 @@ export default function DashboardPage() {
           {isWorkspaceEmpty ? (
             // Exactly one empty-state card: the next-action card would repeat
             // the same "No leads yet" here.
-            <EmptyWorkspaceState saPath={saPath} />
+            <div className="space-y-4">
+              <EmptyWorkspaceState saPath={saPath} />
+              {/* Market conditions don't depend on the workspace having
+                  records, so the meter shows in an empty workspace too. */}
+              <MarketMeterCard subAccountId={subAccountId} />
+            </div>
           ) : (
             <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(320px,0.6fr)]">
               <div className="space-y-4">
