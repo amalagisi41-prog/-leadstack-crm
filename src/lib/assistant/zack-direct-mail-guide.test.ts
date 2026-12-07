@@ -18,3 +18,15 @@ describe("Zack product guide — Direct Mail (Prompt 55)", async () => {
     expect(g).toMatch(/no occupant-profile language/);
   });
 });
+
+describe("Prompt 64: general information reaches the model", () => {
+  it("includes the general-information rule for a HUD question and a footer-logo question", async () => {
+    const { productGuideFor } = await import("./product-guide");
+    const hud = productGuideFor("Under the Fair Housing Act, what does HUD say about advertising a rental as 'adults only'?", "/");
+    expect(hud).toMatch(/General information is answerable/);
+    expect(hud).toMatch(/3604\(c\)/);
+    const logos = productGuideFor("What logos are mandatory in the footer of a real estate website?", "/");
+    expect(logos).toMatch(/Equal Housing Opportunity/);
+    expect(logos).toMatch(/Media Library/);
+  });
+});

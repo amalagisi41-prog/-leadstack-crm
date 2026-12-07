@@ -47,6 +47,8 @@ import { listMemory } from "@/lib/assistant/memory-store";
 import { searchWebDetailed, type WebSearchStatus } from "@/lib/firecrawl/client";
 import {
   buildSearchQuery,
+  fallbackSearchQuery,
+  researchAttemptNote,
   geographyFromQuestion,
   needsWebResearch,
   resolveGeography,
@@ -174,6 +176,10 @@ AgentStack can help prepare content and verify the live domain. Keep the current
 --- END WEBSITE & EXTERNAL HOST CONTEXT ---`;
 }
 
+function withResearchNote(answer: string, note: string | null): string {
+  return note && !answer.includes("What I tried:") ? `${answer}\n\n${note}` : answer;
+}
+
 // Web research (search + page scrape) can take ~30s on top of the model call.
 export const maxDuration = 60;
 
@@ -246,6 +252,9 @@ export async function POST(request: Request) {
   let memory: MemoryEntry[] = [];
   let webSources: ResearchSource[] = [];
   let webStatus: WebSearchStatus | null = null;
+  // Set when research ran and found nothing: appended to the answer so a
+  // "couldn't verify" always shows what was attempted.
+  let researchNote: string | null = null;
   let dmConflicts: string[] = [];
   let dmLinks: { label: string; href: string }[] = [];
   let dmActive = false;
@@ -256,6 +265,7 @@ export async function POST(request: Request) {
   if (subAccountId) {
     const access = await requireSubAccountMember(request, subAccountId);
     if (access instanceof NextResponse) return access;
+    const viewerIsOwner = access.subAccountRole === "agencyOwner";
     const [snap, workspaceSnap, transferSnap] = await Promise.all([
       getAdminDb()
         .doc(`subAccounts/${subAccountId}/businessProfile/main`)
@@ -279,7 +289,11 @@ export async function POST(request: Request) {
     context += workspaceStateContext({
       ...workspaceSnap.data(),
       metaConfigured: metaAppConfigured(),
+      viewerIsAgencyOwner: viewerIsOwner,
     });
+    context += viewerIsOwner
+      ? "\n\nVIEWER: the signed-in user IS the agency owner. Never tell them to ask or check with their agency owner. For any feature the agency turns on, say: \"You can turn it on in Agency → Sub-accounts → Features & access.\""
+      : "\n\nVIEWER: the signed-in user is not the agency owner. For a feature the agency turns on, say their agency owner turns it on in Agency → Sub-accounts → Features & access.";
     // Memory is scoped to the workspace whose membership was just verified.
     try {
       memory = await listMemory(subAccountId);
@@ -313,15 +327,24 @@ export async function POST(request: Request) {
         memory.filter((m) => m.category === "market").map((m) => m.fact),
       );
       const query = buildSearchQuery(question, geo);
-      const search = await searchWebDetailed(query, { limit: 6 });
+      const tried = [query];
+      let search = await searchWebDetailed(query, { limit: 6 });
+      // One focused retry (place + market terms) when the full question finds
+      // nothing usable — long conversational queries often return no pages.
+      const second = fallbackSearchQuery(question, geo);
+      if (search.status !== "not-configured" && !toSources(search.results).length && second && second !== query) {
+        tried.push(second);
+        search = await searchWebDetailed(second, { limit: 6 });
+      }
       webStatus = search.status;
       webSources = toSources(search.results);
-      context += webSourcesBlock(webSources, geo, query);
+      context += webSourcesBlock(webSources, geo, tried[tried.length - 1]);
+      if (!webSources.length) researchNote = researchAttemptNote(tried, search.status, search.error);
     }
     // Direct Mail setup: always read live state for setup questions.
     const ws = workspaceSnap.data() as SubAccountDoc | undefined;
     if (ws && ws.directMailEnabledByAgency !== true && asksAboutDirectMail(question, currentPath)) {
-      context += "\n\nDIRECT MAIL (live workspace state): Direct Mail is an AgentStack feature, but it is NOT turned on for this workspace yet. The agency owner turns it on. Say it exists but isn't turned on here; never say it isn't part of AgentStack. Once on: proof approval is at step 5 of the campaign builder inside AgentStack, and Lob keys go in Workspace Settings → Direct Mail.";
+      context += "\n\nDIRECT MAIL (live workspace state): Direct Mail is an AgentStack feature, but it is NOT turned on for this workspace yet. " + (viewerIsOwner ? "You (the agency owner) turn it on in Agency → Sub-accounts → Features & access." : "The agency owner turns it on in Agency → Sub-accounts → Features & access.") + " Say it exists but isn't turned on here; never say it isn't part of AgentStack. Once on: proof approval is at step 5 of the campaign builder inside AgentStack, and Lob keys go in Workspace Settings → Direct Mail.";
     }
     if (ws?.directMailEnabledByAgency === true && asksAboutDirectMail(question, currentPath)) {
       try {
@@ -495,14 +518,14 @@ Today's date: ${new Date().toISOString().slice(0, 10)}.`;
     }
     if (!parsed) {
       const raw = cleanAssistantAnswer(result.text);
-      const answer = dmActive ? finishDirectMailAnswer(dmConflicts, raw) : raw;
+      const answer = withResearchNote(dmActive ? finishDirectMailAnswer(dmConflicts, raw) : raw, researchNote);
       return NextResponse.json({ answer, action: null, links: [...dmLinks, ...linksForAnswer(answer, subAccountId)].slice(0, 3), webResearch: webStatus, sources: webSources.map(({ n, url, title, tier, publishedAt, stale }) => ({ n, url, title, tier, publishedAt, stale })) });
     }
     const modelAnswer =
       typeof parsed.answer === "string" && parsed.answer.trim()
         ? cleanAssistantAnswer(parsed.answer).slice(0, 8000)
         : "I couldn't prepare that response. Please try asking another way.";
-    const answer = dmActive ? finishDirectMailAnswer(dmConflicts, modelAnswer) : modelAnswer;
+    const answer = withResearchNote(dmActive ? finishDirectMailAnswer(dmConflicts, modelAnswer) : modelAnswer, researchNote);
     return NextResponse.json({
       answer,
       action: sanitizeZackAction(parsed.action),

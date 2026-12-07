@@ -5,7 +5,7 @@ export function productGuideFor(question: string, currentPath: string): string {
   const sections = ZACK_PRODUCT_KB.split(/\n(?=## )/);
   const selected = [
     ...sections.slice(0, 3),
-    ...sections.filter((section) => /^## (Answer rules|Questions Zack)/.test(section.trim())),
+    ...sections.filter((section) => /^## (Answer rules|Questions Zack|General information)/.test(section.trim())),
   ];
   const signal = `${question} ${currentPath}`.toLowerCase();
   const topics: Array<[RegExp, RegExp]> = [

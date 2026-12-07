@@ -206,3 +206,36 @@ export function webSourcesBlock(sources: ResearchSource[], geo: Geography, query
     .join("\n\n");
   return `\n\n--- WEB SOURCES (searched: "${query}"; geography: ${where}) ---\n${body}\n--- END WEB SOURCES ---\n\n${WEB_RESEARCH_RULES}`;
 }
+
+/**
+ * A short, search-engine-friendly second query for when the first (built from
+ * the whole question) finds nothing: the place plus the market terms asked.
+ */
+export function fallbackSearchQuery(q: string, geo: Geography): string | null {
+  const place = (geographyFromQuestion(q) ?? geo.label.split(/[;\n]/)[0] ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+  if (!place) return null;
+  const topic = /\brent/i.test(q)
+    ? "average rent"
+    : /\b(rate|mortgage)/i.test(q)
+      ? "mortgage rates"
+      : /\b(tax|conveyance)/i.test(q)
+        ? "conveyance tax"
+        : /\bpermit|zoning/i.test(q)
+          ? "permit requirements"
+          : "housing market median sale price";
+  return `${place} ${topic}`;
+}
+
+export type ResearchStatus = "ok" | "no-results" | "not-configured" | "error";
+
+/** One plain sentence saying what was searched and why nothing usable came back. */
+export function researchAttemptNote(queries: string[], status: ResearchStatus, error: string | null): string {
+  const tried = queries.map((q) => `“${q}”`).join(" and ");
+  const why =
+    status === "not-configured"
+      ? "web search isn't set up on this deployment (FIRECRAWL_API_KEY is not set)"
+      : status === "error"
+        ? `the search service failed (${(error ?? "unknown error").slice(0, 80)})`
+        : "the search returned no pages I could use as a source";
+  return `What I tried: searched the web for ${tried} — ${why}.`;
+}

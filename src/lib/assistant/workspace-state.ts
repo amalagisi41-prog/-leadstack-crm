@@ -22,6 +22,8 @@ export interface WorkspaceStateInput {
   } | null;
   metaInboxEnabledByAgency?: boolean;
   socialPlannerEnabledByAgency?: boolean;
+  /** The signed-in user is the agency owner: speak to them in the second person. */
+  viewerIsAgencyOwner?: boolean;
 }
 
 export function workspaceStateContext(sub: WorkspaceStateInput | null | undefined): string {
@@ -34,7 +36,7 @@ export function workspaceStateContext(sub: WorkspaceStateInput | null | undefine
   const metaState = metaSetupState(sub, sub.metaConfigured ?? null);
   const socialStatus = {
     not_configured: "not available yet — the agency hasn't finished the Facebook app setup (the Connect page card says \"Waiting for agency setup\")",
-    feature_off: `not turned on for this workspace — the agency owner turns on "${META_GATE_TOGGLE}" in ${META_GATE_LOCATION}; then the workspace connects its Facebook Page from the Facebook & Instagram card on Connect & Set Up → Connect`,
+    feature_off: `not turned on for this workspace — ${sub.viewerIsAgencyOwner ? "you can turn it on yourself: tick" : "the agency owner turns on"} "${META_GATE_TOGGLE}" in ${META_GATE_LOCATION}; then the workspace connects its Facebook Page from the Facebook & Instagram card on Connect & Set Up → Connect`,
     connect: "turned on, not connected yet — connect from the Facebook & Instagram card on Connect & Set Up → Connect",
     needs_attention: "connected but needs a reconnect — use Reconnect on the Facebook & Instagram card on Connect & Set Up → Connect",
     connected: "connected — inbox is connected",
