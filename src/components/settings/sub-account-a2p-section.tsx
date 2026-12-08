@@ -3,7 +3,9 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { AlertTriangle, CheckCircle2, Circle, FileUp, Loader2, Lock, Radio, Trash2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FileUp, Loader2, Lock, Trash2 } from "lucide-react";
+import { GuidedSetupCard } from "@/components/guided-setup/guided-setup-card";
+import type { GuidedSetup, GuidedStep } from "@/lib/guided-setup/types";
 import { useSubAccount } from "@/context/sub-account-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -233,43 +235,68 @@ export function SubAccountA2pSection() {
   }
 
   const stepIds = A2P_STEPS.map((s) => s.id);
-  const current = stepIds[step - 1];
 
-  return (
-    <section className="rounded-2xl border bg-card p-6" id="a2p">
-      <header className="mb-5 flex items-start gap-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#173B7A]/10 text-[#173B7A]">
-          <Radio className="h-5 w-5" />
-        </span>
-        <div>
-          <h2 className="text-base font-semibold">Texting registration (A2P 10DLC)</h2>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            AgentStack is the software provider. Your real estate business is the texting customer and registers under its own legal identity. AgentStack&apos;s Trust Hub profile is separate and does not replace your registration. Your progress saves as you go.
-          </p>
-        </div>
-      </header>
+  // Prompt 70 A8: the same Guided Setup accordion as Lob. A step is locked
+  // until the one before it is finished; the phone-number step "waits"
+  // (it doesn't lock the rest) because AgentStack-managed numbers aren't live.
+  const doneSet = new Set<string>(completeness.stepsDone);
+  const statusOf = (id: string): GuidedStep["status"] => {
+    if (id === "number") return hasNumber ? "done" : "waiting";
+    if (id === "review") return completeness.complete ? "waiting" : "todo";
+    if (id === "status") return "todo";
+    return doneSet.has(id) ? "done" : "todo";
+  };
+  const EVIDENCE: Record<string, string> = {
+    number: hasNumber ? `Texting from ${subAccount?.twilioConfig?.fromNumber}.` : "No phone number connected yet.",
+    business: doneSet.has("business") ? "Business details are complete." : "Some business details are still needed.",
+    campaign: doneSet.has("campaign") ? "Texting details are complete." : "Some texting details are still needed.",
+    review: completeness.complete ? "Everything carriers need is filled in. Submitting isn't available yet." : "Finish the items listed here before it can be submitted.",
+    status: "Not submitted. Nothing has been sent to carriers yet.",
+  };
+  const VERIFY: Record<string, string> = {
+    number: "Completes when a phone number is connected to this workspace.",
+    business: "Completes when every required business detail is filled in.",
+    campaign: "Completes when every required texting detail is filled in.",
+    review: "Can't be checked yet: submitting to carriers isn't available, so this step waits.",
+    status: "Shows the carriers' real decision once submission is available.",
+  };
+  let blocked = false;
+  const guided: GuidedSetup = {
+    key: "texting",
+    name: "Texting",
+    idleLabel: "Not started",
+    steps: A2P_STEPS.map((st) => {
+      const status = statusOf(st.id);
+      const locked = blocked;
+      if (status === "todo" || status === "failed") blocked = true;
+      return {
+        id: st.id,
+        title: st.label,
+        status,
+        evidence: EVIDENCE[st.id],
+        howTo: [],
+        verification: VERIFY[st.id],
+        locked,
+        waiting:
+          st.id === "number" && !hasNumber
+            ? {
+                on: "a phone number for this workspace",
+                whoseMove: "Yours: connect a number from your own Twilio account under Settings → SMS (advanced). AgentStack-provided numbers aren't available yet.",
+                whenClear: "This step turns done and the rest stays as you left it.",
+              }
+            : st.id === "review" && completeness.complete
+              ? {
+                  on: "AgentStack's carrier submission, which isn't available yet",
+                  whoseMove: "AgentStack's. Nothing more is needed from you; your answers are saved.",
+                  whenClear: "You'll review the registration fees and confirm before anything is sent.",
+                }
+              : null,
+      };
+    }),
+  };
 
-      {/* Progress */}
-      <ol className="mb-6 grid grid-cols-5 gap-2" aria-label="Registration steps">
-        {A2P_STEPS.map((s, i) => {
-          const done = completeness.stepsDone.includes(s.id);
-          const active = i + 1 === step;
-          return (
-            <li key={s.id}>
-              <button
-                type="button"
-                onClick={() => setStep(i + 1)}
-                className={`flex w-full flex-col items-center gap-1 rounded-lg border p-2 text-center text-xs ${active ? "border-[#173B7A] bg-[#173B7A]/5 font-medium" : "hover:bg-muted/40"}`}
-                aria-current={active ? "step" : undefined}
-              >
-                {done ? <CheckCircle2 className="h-4 w-4 text-emerald-600" /> : <Circle className="h-4 w-4 text-muted-foreground" />}
-                <span>{i + 1}. {s.label}</span>
-              </button>
-            </li>
-          );
-        })}
-      </ol>
-
+  const bodyFor = (current: string) => (
+    <div className="w-full space-y-4">
       {current === "number" && (
         <div className="space-y-4">
           <p className="text-sm">Registration covers a specific phone number, so the number comes first.</p>
@@ -468,20 +495,32 @@ export function SubAccountA2pSection() {
       )}
 
       {isAdmin ? (
-        <div className="mt-6 flex flex-wrap justify-between gap-3 border-t pt-4">
-          <Button type="button" variant="ghost" disabled={step === 1 || saving} onClick={() => setStep(step - 1)}>Back</Button>
-          <div className="flex gap-2">
-            <Button type="button" variant="outline" disabled={saving} onClick={() => save()}>Save draft</Button>
-            {step < A2P_STEPS.length ? (
-              <Button type="button" disabled={saving} onClick={() => save(step + 1)}>
-                {saving ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}Save and continue
-              </Button>
-            ) : null}
-          </div>
+        <div className="flex flex-wrap gap-2 border-t pt-3">
+          <Button type="button" variant="outline" size="sm" disabled={saving} onClick={() => save()}>Save draft</Button>
+          {stepIds.indexOf(current as (typeof stepIds)[number]) < A2P_STEPS.length - 1 ? (
+            <Button type="button" size="sm" disabled={saving} onClick={() => save(stepIds.indexOf(current as (typeof stepIds)[number]) + 2)}>
+              {saving ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : null}Save and continue
+            </Button>
+          ) : null}
         </div>
       ) : (
-        <p className="mt-6 text-xs text-muted-foreground">Only a workspace admin can edit the registration.</p>
+        <p className="text-xs text-muted-foreground">Only a workspace admin can edit the registration.</p>
       )}
+    </div>
+  );
+
+  return (
+    <section className="space-y-3" id="a2p">
+      <p className="text-sm text-muted-foreground">
+        Carriers require every business that texts customers to register (they call it A2P 10DLC). Your real estate business registers under its own legal identity; AgentStack is only the software. Progress saves as you go.
+      </p>
+      <GuidedSetupCard
+        setup={guided}
+        defaultExpanded
+        openStep={step - 1}
+        onOpenStepChange={(i) => setStep(i + 1)}
+        renderStepActions={(st) => (st.locked ? null : bodyFor(st.id))}
+      />
       <Dialog open={removeConfirmOpen} onOpenChange={(open) => { if (!uploading) setRemoveConfirmOpen(open); }}>
         <DialogContent className="sm:max-w-md" data-testid="confirm-remove-ein-letter">
           <DialogHeader>

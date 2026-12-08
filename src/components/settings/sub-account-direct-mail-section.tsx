@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { CheckCircle2, Copy, Loader2, Mail } from "lucide-react";
 import { useSubAccount } from "@/context/sub-account-context";
@@ -41,20 +41,6 @@ export function SubAccountDirectMailSection() {
   // re-reads the real state, including a just-recorded failure.
   const [savedVersion, setSavedVersion] = useState(0);
   const [setup, setSetup] = useState<DmSetupProgress | null>(null);
-  const detailsRef = useRef<HTMLDetailsElement>(null);
-  // A step's "go to the field" link (#dm-keys, #dm-webhook, #dm-sender) opens the details panel.
-  useEffect(() => {
-    const openForHash = () => {
-      const h = window.location.hash;
-      if (!h.startsWith("#dm-") || !detailsRef.current) return;
-      detailsRef.current.open = true;
-      document.getElementById(h.slice(1))?.scrollIntoView({ behavior: "smooth", block: "start" });
-    };
-    openForHash();
-    window.addEventListener("hashchange", openForHash);
-    return () => window.removeEventListener("hashchange", openForHash);
-  }, [config]);
-
   const load = useCallback(async () => {
     try {
       const d = await dmFetch<{ config: DirectMailConfig; webhookUrl: string; webhookEvents: string[] }>(
@@ -73,14 +59,6 @@ export function SubAccountDirectMailSection() {
   useEffect(() => {
     if (isAdmin && enabled) void load();
   }, [isAdmin, enabled, load]);
-
-  // Deep links from Zack and the checklist (#dm-keys, #dm-webhook, #dm-sender)
-  // land on content that loads after the page, so scroll once it exists.
-  useEffect(() => {
-    if (!config) return;
-    const hash = window.location.hash;
-    if (/^#(dm-[a-z]+|direct-mail)$/.test(hash)) document.querySelector(hash)?.scrollIntoView({ block: "center" });
-  }, [config]);
 
   if (!isAdmin || !enabled || !config) return null;
 
@@ -137,85 +115,60 @@ export function SubAccountDirectMailSection() {
     </div>
   );
 
-  return (
-    <section className="rounded-2xl border bg-card p-6">
-      <header className="mb-4 flex items-start gap-3">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600">
-          <Mail className="h-4 w-4" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 className="text-base font-semibold">Direct Mail <span className="ml-1 rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">Pilot</span></h2>
-          <p className="mt-0.5 text-sm text-muted-foreground">
-            Fulfilled by Lob. Postcards and letters are printed, mailed, and billed by Lob on{" "}
-            <strong>your own Lob account</strong>. Lob charges you directly; we never add a markup or bill you for mail.
-          </p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Direct Mail mails through your own Lob account. If you use another mail service today, it stays separate — there&apos;s no import or connection for other vendors.
-          </p>
+  const saveButton = (label = "Save") => (
+    <Button size="sm" onClick={() => void save()} disabled={busy}>
+      {busy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} {label}
+    </Button>
+  );
+
+  // Masked: the real URL carries the workspace id, which realtor-facing
+  // screens never show. Copy puts the true URL on the clipboard.
+  const maskedWebhook = (() => {
+    try {
+      const u = new URL(webhookUrl);
+      return `${u.host}${u.pathname.replace(/[^/]+$/, "••••••••")}`;
+    } catch {
+      return "••••••••";
+    }
+  })();
+
+  // Each field lives inside the step that needs it — no second surface.
+  const stepBody = (id: string) => {
+    if (id === "test_key") {
+      return (
+        <div className="w-full space-y-2">
+          {field("testApiKey", "Test secret key", "test_…", config.testKeyLast4)}
+          {saveButton("Save and check with Lob")}
         </div>
-        {config.connected && (
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600">
-            <CheckCircle2 className="h-3.5 w-3.5" /> Connected
-          </span>
-        )}
-      </header>
-
-      <div className="mb-6 space-y-3">
-        {(!config.connected || setup?.hasFailure) && <DirectMailZackOffer />}
-        <DirectMailSetupChecklist subAccountId={subAccountId} isAdmin={isAdmin} refreshKey={savedVersion} onProgress={setSetup} />
-      </div>
-
-      <details ref={detailsRef} className="group rounded-xl border px-5 py-4" data-testid="dm-connection-details">
-        <summary className="cursor-pointer text-sm font-medium">Connection details — keys, webhook, plan, return address</summary>
-      <ul className="mt-4 space-y-5 text-sm">
-
-        <li id="dm-keys" className="scroll-mt-24 space-y-2">
-          <p className="font-medium">Lob secret API keys (in Lob: Settings → API Keys → &quot;Secret API Keys&quot;, not Publishable)</p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {field("testApiKey", "Test secret key", "test_…", config.testKeyLast4)}
-            {field("liveApiKey", "Live secret key (optional until your first real send)", "live_…", config.liveKeyLast4)}
-          </div>
-          <p className="text-xs text-muted-foreground">Keys are checked with Lob, then stored server-side only. You&apos;ll only ever see the last 4 characters.</p>
-        </li>
-
-        <li id="dm-webhook" className="scroll-mt-24 space-y-2">
-          <p className="font-medium">Webhook (delivery updates)</p>
-          <p className="text-muted-foreground">
-            In Lob, open Webhooks, choose the Test tab (and later Live; not Debugger), click Create, paste this URL into the Webhook URL field, and select the events below. Then paste that webhook&apos;s signing secret here. Lob doesn&apos;t let apps create webhooks for you.
-          </p>
+      );
+    }
+    if (id === "webhook") {
+      return (
+        <div className="w-full space-y-2" data-testid="dm-webhook-step">
+          <Label>Your AgentStack webhook address</Label>
           <div className="flex items-center gap-2">
-            <Input readOnly value={webhookUrl} className="font-mono text-xs" />
-            <Button type="button" variant="outline" size="sm" onClick={() => void navigator.clipboard.writeText(webhookUrl).then(() => toast.success("Copied"))}>
-              <Copy className="h-3.5 w-3.5" />
+            <Input readOnly value={maskedWebhook} className="font-mono text-xs" aria-label="Webhook address (hidden)" />
+            <Button type="button" variant="outline" size="sm" onClick={() => void navigator.clipboard.writeText(webhookUrl).then(() => toast.success("Webhook address copied"))}>
+              <Copy className="mr-1 h-3.5 w-3.5" /> Copy
             </Button>
           </div>
           <details className="text-xs text-muted-foreground">
-            <summary className="cursor-pointer">Events to select ({events.length})</summary>
+            <summary className="cursor-pointer">Events to tick in Lob ({events.length})</summary>
             <p className="mt-1 font-mono leading-relaxed">{events.join(", ")}</p>
           </details>
           <div className="grid gap-3 sm:grid-cols-2">
-            {field("testWebhookSecret", "Test webhook signing secret", "From the webhook's Details page", config.testWebhookSecretSet)}
-            {field("liveWebhookSecret", "Live webhook signing secret", "From the webhook's Details page", config.liveWebhookSecretSet)}
+            {field("testWebhookSecret", "Test webhook signing secret", "From the webhook's page in Lob", config.testWebhookSecretSet)}
+            {field("liveWebhookSecret", "Live webhook signing secret (later)", "From the webhook's page in Lob", config.liveWebhookSecretSet)}
           </div>
-          <p className="text-xs text-muted-foreground">
-            {config.webhookVerifiedAt ? "Lob events are arriving and verified." : "Not verified yet. This flips once the first signed event arrives."}
-          </p>
-        </li>
-
-        <li className="space-y-2">
-          <p className="font-medium">Your Lob plan</p>
-          <select className="h-9 rounded-md border bg-background px-2 text-sm" value={tier} onChange={(e) => setTier(e.target.value as LobTier)}>
-            <option value="developer">Developer (free)</option>
-            <option value="startup">Startup</option>
-            <option value="growth">Growth</option>
-            <option value="enterprise">Enterprise</option>
-          </select>
-          <p className="text-xs text-muted-foreground">Used for pricing and mailing caps. Change plans in your own Lob account; we never change it for you.</p>
-        </li>
-
-        <li id="dm-sender" className="scroll-mt-24 space-y-2">
-          <p className="font-medium">Return address on every piece (your business, not ours)</p>
-          <div className="grid gap-3 sm:grid-cols-2">
+          {saveButton()}
+        </div>
+      );
+    }
+    if (id === "test_campaign") {
+      return (
+        <div className="w-full space-y-2">
+          <p className="text-xs font-medium">First, your return address (your business, not ours)</p>
+          <div className="grid gap-2 sm:grid-cols-2">
             {s("name", "Name (agent or team)")}
             {s("company", "Brokerage")}
             {s("line1", "Street", "sm:col-span-2")}
@@ -224,20 +177,63 @@ export function SubAccountDirectMailSection() {
             {s("state", "State (2 letters)")}
             {s("zip", "ZIP")}
           </div>
-        </li>
-      </ul>
-      </details>
+          {saveButton("Save return address")}
+        </div>
+      );
+    }
+    if (id === "live_key") {
+      return (
+        <div className="w-full space-y-2">
+          {field("liveApiKey", "Live secret key", "live_…", config.liveKeyLast4)}
+          {saveButton("Save and check with Lob")}
+        </div>
+      );
+    }
+    return null;
+  };
 
-      <div className="mt-6 flex flex-wrap gap-2">
-        <Button onClick={() => void save()} disabled={busy}>
-          {busy && <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />} Save
-        </Button>
-        {config.connected && (
-          <Button variant="outline" onClick={() => void disconnect()} disabled={busy}>
+  return (
+    <section className="rounded-2xl border bg-card p-6">
+      <header className="mb-4 flex flex-wrap items-start gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-500/10 text-amber-600">
+          <Mail className="h-4 w-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="text-base font-semibold">Direct Mail <span className="ml-1 rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">Pilot</span></h2>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            Printed, mailed and billed by Lob on <strong>your own Lob account</strong>. We never add a markup or bill you for mail.
+          </p>
+        </div>
+        <div className="flex items-center gap-3">
+          {config.connected && (
+            <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-600">
+              <CheckCircle2 className="h-3.5 w-3.5" /> Connected
+            </span>
+          )}
+          <label className="text-xs text-muted-foreground">
+            Lob plan{" "}
+            <select className="ml-1 h-8 rounded-md border bg-background px-2 text-xs" value={tier} onChange={(e) => setTier(e.target.value as LobTier)} onBlur={() => void save()}>
+              <option value="developer">Developer (free)</option>
+              <option value="startup">Startup</option>
+              <option value="growth">Growth</option>
+              <option value="enterprise">Enterprise</option>
+            </select>
+          </label>
+        </div>
+      </header>
+
+      <div className="space-y-3">
+        {(!config.connected || setup?.hasFailure) && <DirectMailZackOffer />}
+        <DirectMailSetupChecklist subAccountId={subAccountId} isAdmin={isAdmin} refreshKey={savedVersion} onProgress={setSetup} renderStepBody={stepBody} />
+      </div>
+
+      {config.connected && (
+        <div className="mt-4">
+          <Button variant="outline" size="sm" onClick={() => void disconnect()} disabled={busy}>
             Disconnect Lob
           </Button>
-        )}
-      </div>
+        </div>
+      )}
     </section>
   );
 }

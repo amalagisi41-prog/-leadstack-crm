@@ -459,7 +459,7 @@ export function ConnectYourBusiness() {
             actionLabel: directMailProgress && directMailConnectionState(directMailProgress) === "connected"
               ? "Manage settings"
               : "Continue setup",
-            actionHref: `${settingsHref}?tab=admin#dm-keys`,
+            actionHref: `${settingsHref}?tab=admin&setup=direct-mail#setup-direct-mail`,
           },
       {
         key: "outlook-calendar",
