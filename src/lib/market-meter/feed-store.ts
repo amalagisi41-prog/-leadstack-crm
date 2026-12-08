@@ -25,20 +25,79 @@ function budget(): number {
   return Number.isFinite(n) && n > 0 ? n : 1000;
 }
 
-export async function loadArea(subAccountId: string): Promise<MarketArea | null> {
+export type TabLevel = "zip" | "county" | "state" | "national";
+export const TAB_LEVELS: TabLevel[] = ["zip", "county", "state", "national"];
+
+export interface WorkspaceTabs {
+  areas: Partial<Record<TabLevel, MarketArea>>;
+  defaultLevel: TabLevel;
+  /** Where the ZIP came from, for honest empty states. */
+  zipSource: string | null;
+}
+
+/**
+ * The four Market Meter tabs, worked out from the workspace's own location
+ * (Prompt 68 addendum) — the user never types a place. ZIP comes from the
+ * business address on file (texting registration, then Direct Mail return
+ * address, then a ZIP in the service areas); county from that ZIP or the
+ * service-area town; state from the county. An admin-set market in
+ * Workspace Settings overrides its own level and becomes the default tab.
+ */
+export async function loadTabs(subAccountId: string): Promise<WorkspaceTabs> {
   const db = getAdminDb();
   const [sub, profile] = await Promise.all([
     db.doc(`subAccounts/${subAccountId}`).get(),
     db.doc(`subAccounts/${subAccountId}/businessProfile/main`).get(),
   ]);
-  const chosen = sub.data()?.marketMeterArea as MarketArea | undefined;
-  if (chosen && isKnownArea(chosen)) return chosen;
-  const town = primaryTownFromServiceArea(((profile.data() as Partial<BusinessProfileContent> | undefined)?.serviceAreas ?? "") as string);
-  return defaultArea(town, town?.level === "town" ? countyFor(town.name, town.state) : null);
+  const d = (sub.data() ?? {}) as {
+    marketMeterArea?: MarketArea | null;
+    a2pRegistration?: { zip?: string } | null;
+    directMailConfig?: { sender?: { zip?: string } | null } | null;
+  };
+  const serviceAreas = ((profile.data() as Partial<BusinessProfileContent> | undefined)?.serviceAreas ?? "") as string;
+  const areas: Partial<Record<TabLevel, MarketArea>> = { national: { level: "national", code: "US" } };
+  let zipSource: string | null = null;
+  const candidates: Array<[string | undefined, string]> = [
+    [d.a2pRegistration?.zip, "business address (texting registration)"],
+    [d.directMailConfig?.sender?.zip, "Direct Mail return address"],
+    [/\b(\d{5})\b/.exec(serviceAreas)?.[1], "service areas"],
+  ];
+  for (const [z, src] of candidates) {
+    const area = z ? { level: "zip" as const, code: z.trim().slice(0, 5) } : null;
+    if (area && isKnownArea(area)) {
+      areas.zip = area;
+      zipSource = src;
+      break;
+    }
+  }
+  const chosen = d.marketMeterArea && isKnownArea(d.marketMeterArea) ? d.marketMeterArea : null;
+  if (chosen) {
+    areas[chosen.level] = chosen;
+    if (chosen.level === "zip") zipSource = "set in Workspace Settings";
+  }
+  if (!areas.county) {
+    const fromZip = areas.zip ? parentArea(areas.zip) : null;
+    if (fromZip) areas.county = fromZip;
+    else {
+      const town = primaryTownFromServiceArea(serviceAreas);
+      const def = defaultArea(town, town?.level === "town" ? countyFor(town.name, town.state) : null);
+      if (def?.level === "county") areas.county = def;
+      else if (def?.level === "state" && !areas.state) areas.state = def;
+    }
+  }
+  if (!areas.state && areas.county) areas.state = parentArea(areas.county) ?? undefined;
+  return { areas, defaultLevel: chosen ? chosen.level : areas.county ? "county" : areas.state ? "state" : "national", zipSource };
 }
 
-export async function loadFeed(subAccountId: string): Promise<FeedReading | null> {
-  const snap = await getAdminDb().doc(`subAccounts/${subAccountId}/marketMeter/feed`).get();
+/** The default tab's area — what Zack answers about. */
+export async function loadArea(subAccountId: string): Promise<MarketArea | null> {
+  const t = await loadTabs(subAccountId);
+  return t.areas[t.defaultLevel] ?? null;
+}
+
+export async function loadFeed(subAccountId: string, level?: TabLevel): Promise<FeedReading | null> {
+  const lv = level ?? (await loadTabs(subAccountId)).defaultLevel;
+  const snap = await getAdminDb().doc(`subAccounts/${subAccountId}/marketMeter/feed_${lv}`).get();
   return snap.exists ? (snap.data() as FeedReading) : null;
 }
 
@@ -75,8 +134,9 @@ export type RefreshResult =
 
 type CachedZip = { stats: RentcastZipStats | null };
 
-export async function loadRefreshLog(subAccountId: string): Promise<RefreshLog | null> {
-  const snap = await getAdminDb().doc(`subAccounts/${subAccountId}/marketMeter/lastRefresh`).get();
+export async function loadRefreshLog(subAccountId: string, level?: TabLevel): Promise<RefreshLog | null> {
+  const lv = level ?? (await loadTabs(subAccountId)).defaultLevel;
+  const snap = await getAdminDb().doc(`subAccounts/${subAccountId}/marketMeter/lastRefresh_${lv}`).get();
   return snap.exists ? (snap.data() as RefreshLog) : null;
 }
 
@@ -93,10 +153,9 @@ function describeLevel(l: RefreshLevelLog): string {
  * costs about one lookup per ZIP in that county. Failed lookups are not
  * cached; RentCast "no figures" answers are, for the month.
  */
-export async function refreshWorkspaceFeed(subAccountId: string, now = new Date()): Promise<RefreshResult> {
+export async function refreshWorkspaceFeed(subAccountId: string, tab: TabLevel, area: MarketArea | null, now = new Date()): Promise<RefreshResult> {
   if (!rentcastConfigured()) return { ok: false, reason: "The market data feed isn't configured on this deployment yet.", log: null };
-  const area = await loadArea(subAccountId);
-  if (!area) return { ok: false, reason: "Choose a market (ZIP, county, state or national) for the Market Meter.", log: null };
+  if (!area) return { ok: false, reason: "No location on file for this tab yet.", log: null };
   const db = getAdminDb();
   const month = monthKey(now);
   const zipsCol = db.collection("marketData/rentcast/zips");
@@ -112,10 +171,10 @@ export async function refreshWorkspaceFeed(subAccountId: string, now = new Date(
     log.reason = reason;
     log.callsUsedThisMonth = used;
     await usageRef.set({ month, calls: used }, { merge: true });
-    await db.doc(`subAccounts/${subAccountId}/marketMeter/lastRefresh`).set(log);
+    await db.doc(`subAccounts/${subAccountId}/marketMeter/lastRefresh_${tab}`).set(log);
     console.info("[market-meter] refresh", subAccountId, JSON.stringify({ area: log.areaLabel, levels: log.levels, calls: log.callsThisRefresh, used, cap }));
     if (reading) {
-      await db.doc(`subAccounts/${subAccountId}/marketMeter/feed`).set(reading);
+      await db.doc(`subAccounts/${subAccountId}/marketMeter/feed_${tab}`).set(reading);
       return { ok: true, reading, log };
     }
     return { ok: false, reason: reason ?? "No reading.", log };
@@ -220,4 +279,18 @@ export async function saveManual(subAccountId: string, m: ManualReading | null):
   const ref = getAdminDb().doc(`subAccounts/${subAccountId}/marketMeter/manual`);
   if (m) await ref.set(m);
   else await ref.delete();
+}
+
+/**
+ * Fetch-on-view: refresh a tab when it has no reading for this month and it
+ * hasn't been attempted in the last 24 hours (so a failing source isn't
+ * hammered and the lookup budget isn't burned by page views).
+ */
+export async function ensureTabFresh(subAccountId: string, tab: TabLevel, area: MarketArea | null, now = new Date()): Promise<void> {
+  if (!area || !rentcastConfigured()) return;
+  const [feed, log] = await Promise.all([loadFeed(subAccountId, tab), loadRefreshLog(subAccountId, tab)]);
+  const sameArea = (f: FeedReading | null) => f && f.chosen.level === area.level && f.chosen.code === area.code;
+  if (feed && sameArea(feed) && feed.month === monthKey(now)) return;
+  if (log && log.areaLabel === areaLabel(area) && now.getTime() - Date.parse(log.at) < 24 * 3600 * 1000) return;
+  await refreshWorkspaceFeed(subAccountId, tab, area, now);
 }

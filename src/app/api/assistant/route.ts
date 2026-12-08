@@ -323,7 +323,11 @@ export async function POST(request: Request) {
       const aboutSetMarket = !named || (label !== null && (norm(label).includes(norm(named)) || norm(named).includes(norm(label))));
       if (aboutSetMarket) {
         const view = resolveWorkspaceView(label, mFeed, mManual, mLog?.ok === false && mLog.areaLabel === label ? mLog.reason : null);
-        return NextResponse.json({ answer: workspaceMeterAnswer(view), action: null, links: [], marketMeterView: view });
+        const asksHowToScore = /\b(how|can)\b.{0,40}\b(get|produce|see|show|have)\b.{0,30}\b(score|reading)\b/i.test(question);
+        const ownerLine = viewerIsOwner && view.kind !== "manual" && asksHowToScore
+          ? "\n\nIf you have your MLS's monthly figures, you can add a Manual reading in Workspace Settings → Market Meter."
+          : "";
+        return NextResponse.json({ answer: workspaceMeterAnswer(view) + ownerLine, action: null, links: [], marketMeterView: view });
       }
       context += `\n\nMARKET METER NOTE: This workspace's Market Meter is set to ${label ?? "no market"}. The user asked about ${named}, a different place. If you use web figures, say plainly they are for ${named}, not the workspace's market.`;
     }
