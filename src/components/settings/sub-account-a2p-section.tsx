@@ -600,7 +600,7 @@ export function SubAccountA2pSection() {
   return (
     <section className="space-y-3" id="a2p">
       <p className="text-sm text-muted-foreground">
-        Carriers require every business that texts customers to register . Your real estate business registers under its own legal identity; AgentStack is only the software. Progress saves as you go.
+        Carriers require every business that texts customers to register. Your real estate business registers under its own legal identity; AgentStack is only the software. Progress saves as you go.
       </p>
       <GuidedSetupCard
         setup={guided}
