@@ -58,3 +58,14 @@ describe("Prompt 71 — starter variants and honest meter", () => {
     expect(businessProfileCompleteness(cleaned)).toBe(100);
   });
 });
+
+describe("Prompt 72 — provenance flag", () => {
+  it("a stored starter flag marks the field even when text doesn't match", () => {
+    const p = { ...EMPTY_BUSINESS_PROFILE, bio: "Some seeded copy we shipped", starterFields: ["bio"] };
+    expect(templateFields(p)).toContain("bio");
+  });
+  it("an emptied flagged field is not flagged", () => {
+    const p = { ...EMPTY_BUSINESS_PROFILE, bio: "", starterFields: ["bio"] };
+    expect(templateFields(p)).not.toContain("bio");
+  });
+});

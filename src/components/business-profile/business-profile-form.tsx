@@ -173,6 +173,21 @@ function Field({
   );
 }
 
+/** Source label + divergence for a field pulled from the Google profile. */
+function GoogleNote({ value, google, onUseGoogle }: { value: string; google: string | undefined; onUseGoogle: () => void }) {
+  if (!google) return null;
+  if (value.trim() === google) {
+    return <span className="mt-1 block text-[11px] text-muted-foreground" data-testid="google-source">From your Google profile</span>;
+  }
+  return (
+    <span className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-amber-800 dark:text-amber-300" data-testid="google-differs">
+      Differs from your Google profile ({google.length > 60 ? `${google.slice(0, 60)}…` : google}) —
+      <button type="button" className="underline" onClick={onUseGoogle}>Use Google&apos;s value</button>
+      <span>or keep yours (update it on Google to match).</span>
+    </span>
+  );
+}
+
 function StarterFlag({ show }: { show: boolean }) {
   if (!show) return null;
   return (
@@ -694,9 +709,15 @@ export function BusinessProfileForm() {
   function handleGoogleProfileImported(
     importedProfile: Partial<BusinessProfileContent>
   ) {
-    setContent({ ...EMPTY_BUSINESS_PROFILE, ...importedProfile });
+    // Merge (never wipe typed fields) and remember Google's values so each
+    // field can show its source and any divergence (Prompt 72 §4).
+    const fromGoogle: Record<string, string> = {};
+    for (const [k, v] of Object.entries(importedProfile)) {
+      if (typeof v === "string" && v.trim()) fromGoogle[k] = v.trim();
+    }
+    setContent((c) => ({ ...c, ...fromGoogle, googleSource: fromGoogle } as BusinessProfileContent));
     toast.success(
-      "Google Business Profile data imported. Review and save when ready."
+      "Pulled from your Google profile. Review the labelled fields, then save."
     );
   }
 
@@ -907,7 +928,7 @@ export function BusinessProfileForm() {
       </Section>
 
       {/* Google OAuth Import */}
-      <GoogleOAuthImport onProfileImported={handleGoogleProfileImported} />
+      <GoogleOAuthImport onProfileImported={handleGoogleProfileImported} refreshLabel={content.googleImportedAt || content.googleSource ? "Refresh from Google" : undefined} />
 
       {/* 1. Agent profile */}
       <Section title="1. About you" desc="Who you are and how leads reach you.">
@@ -925,8 +946,9 @@ export function BusinessProfileForm() {
               className={input}
               value={content.agentName}
               onChange={(e) => set("agentName", e.target.value)}
-              placeholder="Jane Agent"
+              placeholder="Your full name"
             />
+            <GoogleNote value={content.agentName} google={content.googleSource?.agentName} onUseGoogle={() => set("agentName", content.googleSource?.agentName ?? "")} />
           </Field>
           <Field label="Professional title" {...ai("title")}>
             <input
@@ -941,8 +963,9 @@ export function BusinessProfileForm() {
               className={input}
               value={content.brokerage}
               onChange={(e) => set("brokerage", e.target.value)}
-              placeholder="Keller Williams Metro"
+              placeholder="Your brokerage"
             />
+            <GoogleNote value={content.brokerage} google={content.googleSource?.brokerage} onUseGoogle={() => set("brokerage", content.googleSource?.brokerage ?? "")} />
           </Field>
           <Field label="Licensed in (states)" {...ai("licenseStates")}>
             <input
@@ -960,8 +983,13 @@ export function BusinessProfileForm() {
               placeholder="1234567"
             />
           </Field>
+          <Field label="Authorized representative (a person)" hint="The person who signs registrations such as texting (A2P). A person's full name, not the business name.">
+            <input className={input} value={content.representativeName} onChange={(e) => set("representativeName", e.target.value)} placeholder="Your full name" />
+            <GoogleNote value={content.representativeName} google={content.googleSource?.representativeName} onUseGoogle={() => set("representativeName", content.googleSource?.representativeName ?? "")} />
+          </Field>
           <Field label="Office street address">
             <input className={input} value={content.officeStreet} onChange={(e) => set("officeStreet", e.target.value)} placeholder="Street and suite" />
+            <GoogleNote value={content.officeStreet} google={content.googleSource?.officeStreet} onUseGoogle={() => set("officeStreet", content.googleSource?.officeStreet ?? "")} />
           </Field>
           <Field label="Office city, state and ZIP">
             <div className="flex gap-2">
@@ -977,6 +1005,7 @@ export function BusinessProfileForm() {
               onChange={(e) => set("phone", e.target.value)}
               placeholder="(555) 123-4567"
             />
+            <GoogleNote value={content.phone} google={content.googleSource?.phone} onUseGoogle={() => set("phone", content.googleSource?.phone ?? "")} />
           </Field>
           <Field label="Email" {...ai("email")}>
             <input
@@ -991,8 +1020,9 @@ export function BusinessProfileForm() {
               className={input}
               value={content.website}
               onChange={(e) => set("website", e.target.value)}
-              placeholder="https://janesells.com"
+              placeholder="https://your-website"
             />
+            <GoogleNote value={content.website} google={content.googleSource?.website} onUseGoogle={() => set("website", content.googleSource?.website ?? "")} />
           </Field>
           <Field label="Languages spoken" {...ai("languages")}>
             <input
@@ -1067,6 +1097,7 @@ export function BusinessProfileForm() {
             onChange={(e) => set("serviceAreas", e.target.value)}
             placeholder="Maplewood, South Orange, Millburn, Montclair"
           />
+            <GoogleNote value={content.serviceAreas} google={content.googleSource?.serviceAreas} onUseGoogle={() => set("serviceAreas", content.googleSource?.serviceAreas ?? "")} />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Typical price ranges" {...ai("priceRanges")}>
@@ -1084,6 +1115,7 @@ export function BusinessProfileForm() {
               onChange={(e) => set("specialties", e.target.value)}
               placeholder="Historic homes, first-time buyers"
             />
+            <GoogleNote value={content.specialties} google={content.googleSource?.specialties} onUseGoogle={() => set("specialties", content.googleSource?.specialties ?? "")} />
           </Field>
         </div>
       </Section>
@@ -1160,6 +1192,7 @@ export function BusinessProfileForm() {
               onChange={(e) => set("businessHours", e.target.value)}
               placeholder="Mon–Fri 9–6, Sat by appointment"
             />
+            <GoogleNote value={content.businessHours} google={content.googleSource?.businessHours} onUseGoogle={() => set("businessHours", content.googleSource?.businessHours ?? "")} />
           </Field>
           <Field label="Lead response preference" {...ai("responsePreference")}>
             <input
@@ -1266,7 +1299,7 @@ export function BusinessProfileForm() {
               className={input}
               value={content.brokerageDisclosure}
               onChange={(e) => set("brokerageDisclosure", e.target.value)}
-              placeholder="Jane Agent, Keller Williams — Lic# 1234567"
+              placeholder="Your required disclosure: your name, your brokerage and your license number"
             />
             <StarterFlag show={starterFields.includes("brokerageDisclosure")} />
           </Field>
@@ -1292,8 +1325,9 @@ export function BusinessProfileForm() {
             className={input}
             value={content.bio}
             onChange={(e) => set("bio", e.target.value)}
-            placeholder="11 years serving Essex County. Top 1% in Maplewood. Known for…"
+            placeholder="A few sentences about you and your business, in your own words"
           />
+            <GoogleNote value={content.bio} google={content.googleSource?.bio} onUseGoogle={() => set("bio", content.googleSource?.bio ?? "")} />
             <StarterFlag show={starterFields.includes("bio")} />
         </Field>
         <Field label="Professional headshot">
@@ -1425,7 +1459,7 @@ export function BusinessProfileForm() {
             className={input}
             value={content.vendors}
             onChange={(e) => set("vendors", e.target.value)}
-            placeholder="Lender: Sam at Rate Inc. · Inspector: Ace Home Inspections"
+            placeholder="Your preferred lender, inspector, attorney and other partners"
           />
             <StarterFlag show={starterFields.includes("vendors")} />
         </Field>
@@ -1435,7 +1469,7 @@ export function BusinessProfileForm() {
             className={input}
             value={content.testimonials}
             onChange={(e) => set("testimonials", e.target.value)}
-            placeholder="“Jane sold our home in 6 days over asking.” — The Rivers family"
+            placeholder="Paste a real client quote and who said it"
           />
             <StarterFlag show={starterFields.includes("testimonials")} />
         </Field>
@@ -1606,7 +1640,7 @@ export function BusinessProfileForm() {
             className={input}
             value={content.scripts}
             onChange={(e) => set("scripts", e.target.value)}
-            placeholder="Cold-call opener: Hi, this is Jane with Keller Williams. I noticed..."
+            placeholder="Your own opening lines for calls and texts"
           />
             <StarterFlag show={starterFields.includes("scripts")} />
         </Field>
@@ -1678,9 +1712,9 @@ export function BusinessProfileForm() {
             </p>
             <div className="mt-3 space-y-1 text-xs" data-testid="persona-disclosure">
               <p><span className="font-medium">Built from:</span> {personaSources.join(", ") || "nothing yet"}</p>
-              {personaGaps.length > 0 && (
-                <p className="text-amber-800 dark:text-amber-300"><span className="font-medium">Missing or starter text:</span> {personaGaps.join(", ")}</p>
-              )}
+              <p className={personaGaps.length ? "text-amber-800 dark:text-amber-300" : "text-muted-foreground"}>
+                <span className="font-medium">Missing or starter text:</span> {personaGaps.join(", ") || "none"}
+              </p>
             </div>
             <Button
               className="mt-3"

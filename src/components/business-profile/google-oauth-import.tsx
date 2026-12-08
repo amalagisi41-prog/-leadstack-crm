@@ -40,7 +40,8 @@ interface GoogleOAuthImportProps {
 export function GoogleOAuthImport({
   onProfileImported,
   isConnected = false,
-}: GoogleOAuthImportProps) {
+  refreshLabel,
+}: GoogleOAuthImportProps & { refreshLabel?: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { subAccountId, isAdmin } = useSubAccount();
@@ -241,7 +242,7 @@ export function GoogleOAuthImport({
             <div className="flex items-center gap-2">
               <Chrome className="h-4 w-4 text-blue-600" />
               <h3 className="text-sm font-semibold">
-                Import from Google Business Profile
+                {refreshLabel ?? "Import from Google Business Profile"}
               </h3>
               {connected && (
                 <span className="flex items-center gap-1 rounded-full bg-green-100 px-2 py-0.5 text-[10px] font-medium text-green-700 dark:bg-green-950 dark:text-green-300">

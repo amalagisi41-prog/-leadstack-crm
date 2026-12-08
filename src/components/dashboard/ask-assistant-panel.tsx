@@ -2,6 +2,7 @@
 
 import {
   useCallback,
+  useMemo,
   useEffect,
   useRef,
   useState,
@@ -119,7 +120,19 @@ export function AskAssistantPanel() {
   // Collapsed keeps the conversation but shrinks Zack to a bar, so the
   // operator can follow steps on the screen Zack is describing.
   const [collapsed, setCollapsed] = useState(false);
-  const [messages, setMessages] = useState<Msg[]>([]);
+  // Prompt 72 §3: one conversation per workspace — opening Zack in a
+  // workspace shows only that workspace's thread.
+  const [threads, setThreads] = useState<Record<string, Msg[]>>({});
+  const threadKeyFromPath = pathname?.match(/^\/sa\/([^/]+)/)?.[1] ?? "_agency";
+  const messages = useMemo(() => threads[threadKeyFromPath] ?? [], [threads, threadKeyFromPath]);
+  const setMessages = useCallback(
+    (update: Msg[] | ((prev: Msg[]) => Msg[])) =>
+      setThreads((all) => {
+        const prev = all[threadKeyFromPath] ?? [];
+        return { ...all, [threadKeyFromPath]: typeof update === "function" ? update(prev) : update };
+      }),
+    [threadKeyFromPath],
+  );
   const [input, setInput] = useState("");
   const [thinking, setThinking] = useState(false);
   const [screenContextAllowed, setScreenContextAllowed] = useState(false);
@@ -136,16 +149,7 @@ export function AskAssistantPanel() {
   const firstName = (user?.displayName ?? "").split(" ")[0] || "";
   const subAccountId = pathname?.match(/^\/sa\/([^/]+)/)?.[1] ?? null;
   const isStudio = STUDIO_PATHS.some((p) => pathname?.includes(p));
-  // Prompt 71 #3: history never carries another workspace's state. When the
-  // workspace changes, only messages from this workspace are sent.
-  const historyStart = useRef(0);
-  const lastWorkspace = useRef<string | null>(subAccountId);
-  useEffect(() => {
-    if (lastWorkspace.current !== subAccountId) {
-      lastWorkspace.current = subAccountId;
-      historyStart.current = messages.length;
-    }
-  }, [subAccountId, messages.length]);
+
   // Why the upload buttons are greyed out, shown beside them instead of a
   // silent disabled state.
   const uploadDisabledReason = !subAccountId
@@ -222,7 +226,7 @@ export function AskAssistantPanel() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             question: prompt,
-            history: messages.slice(historyStart.current).slice(-10),
+            history: messages.slice(-10),
             subAccountId,
             mode: isStudio ? "studio" : "crm",
             firstName,
@@ -272,6 +276,7 @@ export function AskAssistantPanel() {
       firstName,
       pathname,
       readVisibleScreen,
+      setMessages,
     ]
   );
 
