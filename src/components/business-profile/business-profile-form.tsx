@@ -225,6 +225,12 @@ export function BusinessProfileForm() {
   const [content, setContent] = useState<BusinessProfileContent>(
     EMPTY_BUSINESS_PROFILE
   );
+  // What is stored on the server. Every completeness number (meter "Next",
+  // persona "Missing", Zack's answers) reads this, so unsaved edits never
+  // change them (Prompt 76 §1).
+  const [savedContent, setSavedContent] = useState<BusinessProfileContent>(
+    EMPTY_BUSINESS_PROFILE
+  );
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -325,6 +331,7 @@ export function BusinessProfileForm() {
           return;
         }
         setContent({ ...EMPTY_BUSINESS_PROFILE, ...data.profile });
+        setSavedContent({ ...EMPTY_BUSINESS_PROFILE, ...data.profile });
         setImportUrl(data.importSourceUrl ?? "");
         setCompleteness(data.completeness ?? 0);
       } catch {
@@ -476,6 +483,7 @@ export function BusinessProfileForm() {
       );
       const data = await readJson<{ completeness?: number }>(res);
       if (!res.ok) throw new Error(data.error ?? "Couldn't save.");
+      setSavedContent(content);
       setCompleteness(data.completeness ?? completeness);
       toast.success("Business Blueprint saved. Every AI tool now uses it.");
       return true;
@@ -506,6 +514,7 @@ export function BusinessProfileForm() {
       if (!res.ok || !data.profile)
         throw new Error(data.error ?? "Couldn't reset the Blueprint.");
       setContent({ ...EMPTY_BUSINESS_PROFILE, ...data.profile });
+      setSavedContent({ ...EMPTY_BUSINESS_PROFILE, ...data.profile });
       setImportUrl("");
       setCompleteness(data.completeness ?? 0);
       toast.success(
@@ -656,6 +665,15 @@ export function BusinessProfileForm() {
   }
 
   async function generatePersona() {
+    // Prompt 76A §2: never present an assistant built from an incomplete
+    // Blueprint as complete. Name what is missing and require an explicit OK.
+    if (blueprintMissing.length) {
+      const proceed = window.confirm(
+        `Your saved Business Blueprint is still missing: ${blueprintMissing.join(", ")}.\n\n` +
+          "Generating now writes the assistant from what is there and skips those items, so it will be incomplete until you add them. Generate anyway?"
+      );
+      if (!proceed) return;
+    }
     setGenerating(true);
     try {
       // Save first so the generator reads the freshest profile.
@@ -685,16 +703,12 @@ export function BusinessProfileForm() {
   // Starter/example text counts as empty everywhere (Prompt 70 B4).
   const starterFields = templateFields(content);
   const real = withoutTemplates(content);
-  const completionNextSteps = [
-    !real.agentName.trim() ? "Add your name" : null,
-    !real.brokerage.trim() ? "Add your brokerage" : null,
-    !(real.phone.trim() || real.email.trim()) ? "Add a phone or email" : null,
-    !real.serviceAreas.trim() ? "Add your service areas" : null,
-    real.services.length === 0 ? "Choose at least one service" : null,
-    !(real.bio.trim() || real.priceRanges.trim()) ? "Add a short bio or price range" : null,
-    !real.website.trim() ? "Add your website" : null,
-    ...starterFields.map((k) => `Replace the starter text in ${TEMPLATE_FIELD_LABELS[k] ?? k}`),
-  ].filter((step): step is string => Boolean(step));
+  // ONE ordered list of what is still missing, computed from SAVED state
+  // only (Prompt 76 §1). The meter's "Next" line is its first three items;
+  // the persona's "Missing" line is the whole list.
+  // Exactly LAUNCH_ESSENTIALS (8 items, disclosure included), in order.
+  const blueprintMissing: string[] = launchEssentialGaps(savedContent);
+  const completionNextSteps = blueprintMissing;
 
   // Persona disclosure (Prompt 71 #7): shown BEFORE generating.
   const personaSources = (Object.keys(TEMPLATE_FIELD_LABELS) as (keyof BusinessProfileContent)[])
@@ -702,11 +716,7 @@ export function BusinessProfileForm() {
     .map((k) => TEMPLATE_FIELD_LABELS[k]!);
   // The same launch-essential gaps the meter reads (Prompt 73 §3), plus
   // starter text on non-essential fields that the persona will skip.
-  const personaGaps = [
-    ...launchEssentialGaps(content),
-    ...starterFields.filter((k) => !["agentName", "brokerage", "serviceAreas"].includes(k as string) && !launchEssentialGaps(content).some((g) => g.toLowerCase().startsWith(String(TEMPLATE_FIELD_LABELS[k] ?? k).toLowerCase())))
-      .map((k) => `${TEMPLATE_FIELD_LABELS[k] ?? k} (starter text — will be skipped)`),
-  ];
+  const personaGaps = blueprintMissing;
 
   function handleGoogleProfileImported(
     importedProfile: Partial<BusinessProfileContent>
@@ -1718,8 +1728,13 @@ export function BusinessProfileForm() {
                 <span className="font-medium">Missing or starter text:</span> {personaGaps.join(", ") || "none"}
               </p>
             </div>
+            {blueprintMissing.length > 0 && (
+              <p className="mt-3 text-xs text-amber-800 dark:text-amber-300">
+                Still missing: {blueprintMissing.join(", ")}. Generating now skips these, and you&apos;ll be asked to confirm first.
+              </p>
+            )}
             <Button
-              className="mt-3"
+              className="mt-2"
               size="sm"
               onClick={generatePersona}
               disabled={generating || saving}
