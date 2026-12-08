@@ -4,7 +4,7 @@ import {
   SERVICE_SPECIALTIES,
   type BusinessProfileContent,
 } from "@/types/business-profile";
-import { withoutTemplates } from "./templates";
+import { templateFields, withoutTemplates } from "./templates";
 
 /**
  * Pure helpers that turn the structured Business Profile into (a) the text
@@ -222,5 +222,7 @@ export function businessProfileCompleteness(raw: BusinessProfileContent): number
     !!p.website.trim(),
   ];
   const done = checks.filter(Boolean).length;
-  return Math.round((done / checks.length) * 100);
+  const score = Math.round((done / checks.length) * 100);
+  // Prompt 71: never 100% while any field still holds starter content.
+  return templateFields(raw).length ? Math.min(score, 90) : score;
 }

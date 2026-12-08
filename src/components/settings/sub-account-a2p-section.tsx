@@ -52,6 +52,15 @@ function Field({ id, label, hint, children }: { id: string; label: string; hint?
   );
 }
 
+const BP_KEYS = ["businessLegalName", "street", "city", "state", "zip", "websiteUrl", "supportEmail", "supportPhone", "repFirstName", "repLastName", "repEmail", "repPhone"] as const;
+type BpKey = (typeof BP_KEYS)[number];
+type BpValues = Record<BpKey, string>;
+/** Where each A2P field lives in the Business Blueprint (for "Update Blueprint"). */
+const BP_FIELD: Partial<Record<BpKey, string>> = {
+  businessLegalName: "businessLegalName", street: "officeStreet", city: "officeCity", state: "officeState", zip: "officeZip",
+  websiteUrl: "website", supportEmail: "email", supportPhone: "phone", repEmail: "email", repPhone: "phone",
+};
+
 function Missing({ items }: { items: string[] }) {
   if (items.length === 0) {
     return (
@@ -92,6 +101,8 @@ export function SubAccountA2pSection() {
   const hydrated = useRef(false);
   const businessLegalNameTouched = useRef(false);
   const [blueprintLoaded, setBlueprintLoaded] = useState(false);
+  const [bp, setBp] = useState<BpValues | null>(null);
+  const [keepBoth, setKeepBoth] = useState<Record<string, boolean>>({});
 
   // Hydrate once from the live doc; later snapshots mustn't wipe typing.
   useEffect(() => {
@@ -108,25 +119,36 @@ export function SubAccountA2pSection() {
     let cancelled = false;
     fetch(`/api/sub-accounts/${subAccountId}/business-profile`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((data: { profile?: { businessLegalName?: string; brokerage?: string; agentName?: string; website?: string; email?: string; phone?: string; officeStreet?: string; officeCity?: string; officeState?: string; officeZip?: string } } | null) => {
+      .then((data: { profile?: Record<string, string | undefined> } | null) => {
         const p = data?.profile;
-        if (cancelled) return;
-        if (p) {
-          setDraft((d) => ({
-            ...d,
-            businessLegalName: !businessLegalNameTouched.current && p.businessLegalName?.trim()
-              ? p.businessLegalName.trim()
-              : d.businessLegalName,
-            websiteUrl: d.websiteUrl || p.website || "",
-            supportEmail: d.supportEmail || p.email || "",
-            supportPhone: d.supportPhone || p.phone || "",
-            // The one business address lives in the Blueprint (Prompt 70 B3).
-            street: d.street || p.officeStreet || "",
-            city: d.city || p.officeCity || "",
-            state: d.state || p.officeState || "",
-            zip: d.zip || p.officeZip || "",
-          }));
-        }
+        if (cancelled || !p) return;
+        const t = (x?: string) => (x ?? "").trim();
+        const [first, ...rest] = t(p.agentName).split(/\s+/);
+        const map: BpValues = {
+          // The Blueprint's full business name, never a short workspace label.
+          businessLegalName: t(p.businessLegalName) || t(p.brokerage),
+          street: t(p.officeStreet),
+          city: t(p.officeCity),
+          state: t(p.officeState),
+          zip: t(p.officeZip),
+          websiteUrl: t(p.website),
+          supportEmail: t(p.email),
+          supportPhone: t(p.phone),
+          repFirstName: first ?? "",
+          repLastName: rest.join(" "),
+          repEmail: t(p.email),
+          repPhone: t(p.phone),
+        };
+        setBp(map);
+        setDraft((d) => {
+          const next = { ...d };
+          for (const k of BP_KEYS) {
+            const cur = String(next[k] ?? "").trim();
+            const short = k === "businessLegalName" && cur && map[k] && map[k] !== cur && map[k].toLowerCase().startsWith(cur.toLowerCase());
+            if ((!cur || short) && map[k] && !(k === "businessLegalName" && businessLegalNameTouched.current)) (next[k] as string) = map[k];
+          }
+          return next;
+        });
       })
       .catch(() => {})
       .finally(() => { if (!cancelled) setBlueprintLoaded(true); });
@@ -140,6 +162,49 @@ export function SubAccountA2pSection() {
   const gapFor = (id: string) => completeness.gaps.find((g) => g.step === id)?.missing ?? [];
   const track = a2pTrackFor(draft.entityType);
   const sampleCheck = checkSamples(draft.sampleMessages, draft.businessLegalName);
+  // Prompt 71 #8: every Blueprint-sourced value is labelled; an edit here
+  // shows the divergence state; a value the Blueprint lacks says where to add it.
+  const BpNote = ({ k }: { k: BpKey }) => {
+    if (!bp) return null;
+    const mine = String(draft[k] ?? "").trim();
+    const theirs = bp[k];
+    if (!theirs) {
+      return (
+        <p className="text-[11px] text-muted-foreground" data-testid={`bp-missing-${k}`}>
+          Not in your Business Blueprint yet —{" "}
+          <Link href={saPath("/business-profile")} className="text-primary underline underline-offset-2">add it there once</Link> and it fills in everywhere.
+        </p>
+      );
+    }
+    if (mine === theirs) return <p className="text-[11px] text-muted-foreground" data-testid={`bp-from-${k}`}>From your Business Blueprint</p>;
+    if (keepBoth[k]) return <p className="text-[11px] text-muted-foreground">Kept different from your Blueprint ({theirs}).</p>;
+    return (
+      <p className="flex flex-wrap items-center gap-2 text-[11px] text-amber-800 dark:text-amber-300" data-testid={`bp-differs-${k}`}>
+        Differs from your Blueprint ({theirs || "empty"}) —
+        {BP_FIELD[k] && (
+          <button
+            type="button"
+            className="underline"
+            onClick={async () => {
+              const res = await fetch(`/api/sub-accounts/${subAccountId}/business-profile`, {
+                method: "PATCH",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ [BP_FIELD[k]!]: mine }),
+              });
+              if (res.ok) {
+                setBp((b) => (b ? { ...b, [k]: mine } : b));
+                toast.success("Business Blueprint updated.");
+              } else toast.error("Couldn't update the Blueprint.");
+            }}
+          >
+            Update Blueprint
+          </button>
+        )}
+        <button type="button" className="underline" onClick={() => setKeepBoth((x) => ({ ...x, [k]: true }))}>Keep both</button>
+      </p>
+    );
+  };
+
   const set = <K extends keyof A2pDraft>(key: K, value: A2pDraft[K]) => {
     if (key === "businessLegalName") businessLegalNameTouched.current = true;
     setDraft((d) => ({ ...d, [key]: value }));
@@ -327,7 +392,7 @@ export function SubAccountA2pSection() {
         <div className="space-y-5">
           {!blueprintLoaded ? <p className="text-sm text-muted-foreground">Loading the Business Blueprint…</p> : null}
           <Field id="a2p-legal" label="Your business legal name" hint="This is your real estate business, not AgentStack. Enter it exactly as on your tax and business records; a sole proprietor uses their own legal name.">
-            <Input id="a2p-legal" value={draft.businessLegalName} disabled={!blueprintLoaded} onChange={(e) => set("businessLegalName", e.target.value)} />
+            <Input id="a2p-legal" value={draft.businessLegalName} disabled={!blueprintLoaded} onChange={(e) => set("businessLegalName", e.target.value)} /><BpNote k="businessLegalName" />
           </Field>
           <Field id="a2p-entity" label="Business type">
             <select id="a2p-entity" className={SELECT} value={draft.entityType} onChange={(e) => set("entityType", e.target.value as A2pEntityType)}>
@@ -374,23 +439,23 @@ export function SubAccountA2pSection() {
           ) : null}
           <fieldset className="grid gap-4 sm:grid-cols-2">
             <legend className="mb-2 text-sm font-medium">Business address</legend>
-            <Field id="a2p-street" label="Street"><Input id="a2p-street" value={draft.street} onChange={(e) => set("street", e.target.value)} /></Field>
-            <Field id="a2p-city" label="City"><Input id="a2p-city" value={draft.city} onChange={(e) => set("city", e.target.value)} /></Field>
-            <Field id="a2p-state" label="State"><Input id="a2p-state" maxLength={2} value={draft.state} onChange={(e) => set("state", e.target.value.toUpperCase())} placeholder="CT" /></Field>
-            <Field id="a2p-zip" label="ZIP"><Input id="a2p-zip" inputMode="numeric" value={draft.zip} onChange={(e) => set("zip", e.target.value)} /></Field>
+            <Field id="a2p-street" label="Street"><Input id="a2p-street" value={draft.street} onChange={(e) => set("street", e.target.value)} /><BpNote k="street" /></Field>
+            <Field id="a2p-city" label="City"><Input id="a2p-city" value={draft.city} onChange={(e) => set("city", e.target.value)} /><BpNote k="city" /></Field>
+            <Field id="a2p-state" label="State"><Input id="a2p-state" maxLength={2} value={draft.state} onChange={(e) => set("state", e.target.value.toUpperCase())} placeholder="CT" /><BpNote k="state" /></Field>
+            <Field id="a2p-zip" label="ZIP"><Input id="a2p-zip" inputMode="numeric" value={draft.zip} onChange={(e) => set("zip", e.target.value)} /><BpNote k="zip" /></Field>
           </fieldset>
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field id="a2p-web" label="Website"><Input id="a2p-web" value={draft.websiteUrl} onChange={(e) => set("websiteUrl", e.target.value)} placeholder="https://" /></Field>
-            <Field id="a2p-semail" label="Support email" hint="Where customers can reach you."><Input id="a2p-semail" type="email" value={draft.supportEmail} onChange={(e) => set("supportEmail", e.target.value)} placeholder="name@example.com" /></Field>
-            <Field id="a2p-sphone" label="Support phone"><Input id="a2p-sphone" value={draft.supportPhone} onChange={(e) => set("supportPhone", e.target.value)} /></Field>
+            <Field id="a2p-web" label="Website"><Input id="a2p-web" value={draft.websiteUrl} onChange={(e) => set("websiteUrl", e.target.value)} placeholder="https://" /><BpNote k="websiteUrl" /></Field>
+            <Field id="a2p-semail" label="Support email" hint="Where customers can reach you."><Input id="a2p-semail" type="email" value={draft.supportEmail} onChange={(e) => set("supportEmail", e.target.value)} placeholder="name@example.com" /><BpNote k="supportEmail" /></Field>
+            <Field id="a2p-sphone" label="Support phone"><Input id="a2p-sphone" value={draft.supportPhone} onChange={(e) => set("supportPhone", e.target.value)} /><BpNote k="supportPhone" /></Field>
           </div>
           <fieldset className="grid gap-4 sm:grid-cols-2">
             <legend className="mb-1 text-sm font-medium">Authorized representative</legend>
             <p className="text-xs text-muted-foreground sm:col-span-2">The person carriers can contact about this registration. Not the same as your customer support contact.</p>
-            <Field id="a2p-rfirst" label="First name"><Input id="a2p-rfirst" value={draft.repFirstName} onChange={(e) => set("repFirstName", e.target.value)} /></Field>
-            <Field id="a2p-rlast" label="Last name"><Input id="a2p-rlast" value={draft.repLastName} onChange={(e) => set("repLastName", e.target.value)} /></Field>
-            <Field id="a2p-remail" label="Email"><Input id="a2p-remail" type="email" value={draft.repEmail} onChange={(e) => set("repEmail", e.target.value)} placeholder="name@example.com" /></Field>
-            <Field id="a2p-rphone" label="Phone"><Input id="a2p-rphone" value={draft.repPhone} onChange={(e) => set("repPhone", e.target.value)} /></Field>
+            <Field id="a2p-rfirst" label="First name"><Input id="a2p-rfirst" value={draft.repFirstName} onChange={(e) => set("repFirstName", e.target.value)} /><BpNote k="repFirstName" /></Field>
+            <Field id="a2p-rlast" label="Last name"><Input id="a2p-rlast" value={draft.repLastName} onChange={(e) => set("repLastName", e.target.value)} /><BpNote k="repLastName" /></Field>
+            <Field id="a2p-remail" label="Email"><Input id="a2p-remail" type="email" value={draft.repEmail} onChange={(e) => set("repEmail", e.target.value)} placeholder="name@example.com" /><BpNote k="repEmail" /></Field>
+            <Field id="a2p-rphone" label="Phone"><Input id="a2p-rphone" value={draft.repPhone} onChange={(e) => set("repPhone", e.target.value)} /><BpNote k="repPhone" /></Field>
           </fieldset>
           <Missing items={gapFor("business")} />
         </div>

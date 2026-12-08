@@ -136,6 +136,16 @@ export function AskAssistantPanel() {
   const firstName = (user?.displayName ?? "").split(" ")[0] || "";
   const subAccountId = pathname?.match(/^\/sa\/([^/]+)/)?.[1] ?? null;
   const isStudio = STUDIO_PATHS.some((p) => pathname?.includes(p));
+  // Prompt 71 #3: history never carries another workspace's state. When the
+  // workspace changes, only messages from this workspace are sent.
+  const historyStart = useRef(0);
+  const lastWorkspace = useRef<string | null>(subAccountId);
+  useEffect(() => {
+    if (lastWorkspace.current !== subAccountId) {
+      lastWorkspace.current = subAccountId;
+      historyStart.current = messages.length;
+    }
+  }, [subAccountId, messages.length]);
   // Why the upload buttons are greyed out, shown beside them instead of a
   // silent disabled state.
   const uploadDisabledReason = !subAccountId
@@ -212,7 +222,7 @@ export function AskAssistantPanel() {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             question: prompt,
-            history: messages.slice(-10),
+            history: messages.slice(historyStart.current).slice(-10),
             subAccountId,
             mode: isStudio ? "studio" : "crm",
             firstName,

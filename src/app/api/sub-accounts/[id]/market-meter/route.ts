@@ -46,7 +46,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
   const label = area ? areaLabel(area) : null;
   const noLocation =
     tab === "zip"
-      ? "No ZIP code on file for this workspace yet. Add it in Workspace Settings → Market Meter."
+      ? "No ZIP code on file for this workspace yet. Add your office address in your Business Blueprint — it fills in everywhere. (Or, as a fallback, set an Office ZIP code in Workspace Settings → Market Meter.)"
       : tab === "national"
         ? "A national reading needs a national data source; adding up every US ZIP code would exceed the market-data plan, so it isn't attempted."
         : "No location on file for this workspace yet.";
