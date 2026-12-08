@@ -105,3 +105,40 @@ export function MarketMeterCardBody({ view }: { view: MeterView }) {
     </div>
   );
 }
+
+/** Licensed-feed reading: inputs it has, inputs it can't produce, no score. */
+export function MarketMeterFeedBody({ feed }: { feed: import("@/lib/market-meter/feed").FeedReading }) {
+  const asOf = feed.asOf
+    ? new Date(feed.asOf).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" })
+    : feed.month;
+  return (
+    <div className="space-y-4" data-testid="market-meter-feed">
+      <div className="flex flex-col items-center gap-1 text-center">
+        <MarketMeterGauge score={null} />
+        <p className="text-sm font-medium">No score yet</p>
+        <p className="max-w-sm text-xs text-muted-foreground">
+          Our licensed data source publishes active listings only — no closed sales or sold prices — so we can&apos;t yet say
+          whether this is a buyer&apos;s or seller&apos;s market, and we don&apos;t estimate it.
+        </p>
+      </div>
+      <dl className="grid grid-cols-3 gap-3 border-t pt-3">
+        <Stat label="Months of inventory" value="—" detail="Not available from our data source" />
+        <Stat label="Sale-to-list" value="—" detail="Not available from our data source" />
+        <Stat
+          label="Median days on market"
+          value={feed.medianDaysOnMarket === null ? "—" : String(feed.medianDaysOnMarket)}
+          detail={feed.domApproximate ? "Active listings · approximate across ZIP codes" : "Active listings"}
+        />
+      </dl>
+      <p className="text-xs text-muted-foreground">
+        {feed.usedLabel}
+        {feed.rolledUp ? ` (too few listings in ${areaLabelOf(feed.chosen)} on its own)` : ""} ·{" "}
+        {feed.totalListings.toLocaleString("en-US")} active listings · as of {asOf} · RentCast
+      </p>
+    </div>
+  );
+}
+
+function areaLabelOf(a: import("@/lib/market-meter/area").MarketArea): string {
+  return a.level === "zip" ? `ZIP ${a.code}` : a.level === "national" ? "the United States" : "your area";
+}

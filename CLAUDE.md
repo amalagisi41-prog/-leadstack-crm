@@ -1054,6 +1054,14 @@ Without this, Knowledge Base sources can still be added but ingestion returns a 
 
 **Also requires a Firestore vector index** (`chunks` collection group) — see `firestore.indexes.json` and the Firebase setup step below. Without it, ingestion still succeeds but retrieval queries fail soft (return no chunks) until the index finishes building.
 
+### Optional — RentCast (Market Meter licensed data feed)
+| Var | Source |
+|---|---|
+| `RENTCAST_API_KEY` | [rentcast.io](https://www.rentcast.io) API dashboard. RentCast's terms allow display/resale in paid apps with no attribution. |
+| `RENTCAST_MONTHLY_CALL_BUDGET` | Optional; default 1000. Lookups allowed per month across the deployment. |
+
+The owner picks the meter's market (ZIP, county, state or national) on the Today card; a monthly QStash job (`agentstack-market-meter-refresh`) recomputes every workspace. RentCast publishes active-listing statistics only (median DOM, listing counts) — no closed sales or sold prices — so the meter shows those inputs and states plainly that months of inventory and sale-to-list are unavailable; it never estimates them and shows no score from the feed. Manual readings still score and win when newer. ZIP → county membership comes from the public-domain Census 2020 ZCTA-county file (`lib/market-meter/zip-county.json`). Thin ZIPs roll up to county, then state, labelled. National (~33,800 ZIPs) exceeds the default budget and says so.
+
 ### Optional — Vapi (powers the AI Voice Agent channel — inbound + Outbound Voice)
 | Var | Source |
 |---|---|
