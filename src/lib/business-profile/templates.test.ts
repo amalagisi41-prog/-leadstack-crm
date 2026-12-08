@@ -11,7 +11,7 @@ const artisanLike = {
   licenseStates: "CT, MA",
   phone: "203-555-0100",
   serviceAreas: "Stamford, Darien",
-  services: ["buyers"],
+  services: [],
   website: "https://example.com",
   brokerageDisclosure: "Jane Agent, Keller Williams — Lic# 1234567",
   testimonials: "“Jane sold our home in 6 days over asking.” — The Rivers family",

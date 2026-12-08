@@ -43,17 +43,17 @@ export function resolveWorkspaceView(
 
 
 
-export function enteredOn(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+export function enteredOn(iso: string, timeZone = "America/New_York"): string {
+  return new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone });
 }
 
 /** Zack's answer — always the set geography first, in the meter's own terms. */
-export function workspaceMeterAnswer(v: WorkspaceMeterView): string {
+export function workspaceMeterAnswer(v: WorkspaceMeterView, timeZone?: string): string {
   if (v.kind === "feed") return feedAnswer(v.feed);
   if (v.kind === "manual") {
     const m = v.manual;
     return [
-      `Your Market Meter is set to **${v.areaLabel}**. Manual reading, entered ${enteredOn(m.enteredAt)} for ${monthLabel(m.month)}: **${v.meter.zone}** — score ${v.meter.score} of 100 (0 = strongest buyer's market, 50 = balanced, 100 = strongest seller's).`,
+      `Your Market Meter is set to **${v.areaLabel}**. Manual reading, entered ${enteredOn(m.enteredAt, timeZone)} for ${monthLabel(m.month)}: **${v.meter.zone}** — score ${v.meter.score} of 100 (0 = strongest buyer's market, 50 = balanced, 100 = strongest seller's).`,
       "",
       `- Months of inventory: ${v.meter.monthsOfInventory.toFixed(1)} (${m.inputs.activeListings} active ÷ ${(m.inputs.closedSales90d / 3).toFixed(1)} sales a month)`,
       `- Sale-to-list: ${(m.inputs.saleToListRatio * 100).toFixed(1)}% (${m.inputs.closedSales90d} closings, 90 days)`,

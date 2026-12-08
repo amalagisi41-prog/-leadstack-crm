@@ -6,7 +6,7 @@ import { requireSubAccountAdmin, requireSubAccountMember } from "@/lib/auth/requ
 import { areaLabel, parseArea, type AreaLevel } from "@/lib/market-meter/area";
 import {
   loadManual,
-  loadPlanLine,
+  livePlanLine,
   loadTabs,
   registerAndFirstNeed,
   saveManual,
@@ -41,7 +41,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
   const [{ feed, log }, manual, plan] = await Promise.all([
     tabFeed(area),
     tab === tabs.defaultLevel ? loadManual(subAccountId) : Promise.resolve(null),
-    canEdit ? loadPlanLine() : Promise.resolve(null),
+    canEdit ? livePlanLine() : Promise.resolve(null),
   ]);
   const label = area ? areaLabel(area) : null;
   const noLocation =
@@ -62,6 +62,7 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
     lastAttemptAt: log?.at ?? null,
     plan,
     zipSource: tabs.zipSource,
+    timezone: tabs.timezone,
     canEdit,
   });
 }

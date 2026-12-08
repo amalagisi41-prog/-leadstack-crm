@@ -335,7 +335,7 @@ export async function POST(request: Request) {
         const ownerLine = viewerIsOwner && view.kind !== "manual" && asksHowToScore
           ? "\n\nIf you have your MLS's monthly figures, you can add a Manual reading in Workspace Settings → Market Meter."
           : "";
-        return NextResponse.json({ answer: workspaceMeterAnswer(view) + ownerLine, action: null, links: [], marketMeterView: view });
+        return NextResponse.json({ answer: workspaceMeterAnswer(view, (gateWorkspace?.timezone as string | undefined) || undefined) + ownerLine, action: null, links: [], marketMeterView: view });
       }
       context += `\n\nMARKET METER NOTE: This workspace's Market Meter is set to ${label ?? "no market"}. The user asked about ${named}, a different place. If you use web figures, say plainly they are for ${named}, not the workspace's market.`;
     }

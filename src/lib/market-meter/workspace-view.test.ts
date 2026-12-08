@@ -38,7 +38,7 @@ describe("Prompt 68", () => {
 
   it("a newer manual reading scores and is labelled manual", () => {
     const f = buildFeedReading(county, (z) => stat(z, 20), "2026-12", new Date("2026-12-01"))!;
-    const manual = { areaLabel: "Fairfield County, CT", month: "2026-11", source: "SmartMLS", enteredAt: "2026-12-05T00:00:00.000Z", inputs: { activeListings: 900, closedSales90d: 600, saleToListRatio: 1.01, medianDaysOnMarket: 25 } };
+    const manual = { areaLabel: "Fairfield County, CT", month: "2026-11", source: "SmartMLS", enteredAt: "2026-12-05T17:00:00.000Z", inputs: { activeListings: 900, closedSales90d: 600, saleToListRatio: 1.01, medianDaysOnMarket: 25 } };
     const v = resolveWorkspaceView("Fairfield County, CT", f, manual, null);
     expect(v.kind).toBe("manual");
     expect(workspaceMeterAnswer(v)).toMatch(/Manual reading, entered December 5, 2026/);
