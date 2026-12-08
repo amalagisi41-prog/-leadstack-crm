@@ -10,6 +10,7 @@ import {
 } from "@/lib/comms/ai/openrouter";
 import { productGuideFor } from "@/lib/assistant/product-guide";
 import { enforceCleanRewrites, fairHousingContext } from "@/lib/assistant/fair-housing-screen";
+import { ungateLinks } from "@/lib/assistant/gated-links";
 import { loadArea, loadFeed, loadManual, loadRefreshLog } from "@/lib/market-meter/feed-store";
 import { resolveWorkspaceView, workspaceMeterAnswer } from "@/lib/market-meter/workspace-view";
 import { areaLabel } from "@/lib/market-meter/area";
@@ -232,7 +233,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       answer: keyInChatRefusal(settings),
       action: null,
-      links: sa ? [{ label: "Open the Test key field", href: `${settings}#dm-keys` }] : [],
+      links: sa ? [{ label: "Open step 3: Test key", href: `${settings}?tab=admin&setup=direct-mail&step=3#setup-direct-mail` }] : [],
       keyRefused: true,
     });
   }
@@ -259,6 +260,8 @@ export async function POST(request: Request) {
   let dmConflicts: string[] = [];
   let dmLinks: { label: string; href: string }[] = [];
   let dmActive = false;
+  let gateWorkspace: Record<string, unknown> | undefined;
+  let gateOwner = false;
   const subAccountId =
     typeof body.subAccountId === "string" && body.subAccountId.trim()
       ? body.subAccountId.trim()
@@ -267,6 +270,7 @@ export async function POST(request: Request) {
     const access = await requireSubAccountMember(request, subAccountId);
     if (access instanceof NextResponse) return access;
     const viewerIsOwner = access.subAccountRole === "agencyOwner";
+    gateOwner = viewerIsOwner;
     const [snap, workspaceSnap, transferSnap] = await Promise.all([
       getAdminDb()
         .doc(`subAccounts/${subAccountId}/businessProfile/main`)
@@ -286,6 +290,7 @@ export async function POST(request: Request) {
       context =
         compileBusinessProfilePrompt(profile) ?? profileContext(profile);
     }
+    gateWorkspace = workspaceSnap.data() as Record<string, unknown> | undefined;
     context += foundationContext(workspaceSnap.data()?.onboardingFoundation);
     context += workspaceStateContext({
       ...workspaceSnap.data(),
@@ -372,7 +377,10 @@ export async function POST(request: Request) {
         });
         dmActive = true;
         dmLinks = [
-          { label: "Open Direct Mail settings", href: `/sa/${subAccountId}/dashboard/settings#dm-keys` },
+          {
+            label: "Open Direct Mail settings",
+            href: `/sa/${subAccountId}/dashboard/settings?tab=admin&setup=direct-mail&step=${Math.max(progress.steps.findIndex((st) => st.id === progress.currentStepId), 0) + 1}#setup-direct-mail`,
+          },
         ];
         dmConflicts = claimConflicts(question, progress);
         if (dmConflicts.length) {
@@ -416,7 +424,7 @@ export async function POST(request: Request) {
       return NextResponse.json({
         answer: vendorAnswer,
         action: null,
-        links: [...dmLinks, ...linksForAnswer(vendorAnswer, subAccountId)].slice(0, 3),
+        links: subAccountId ? ungateLinks([...dmLinks, ...linksForAnswer(vendorAnswer, subAccountId)], gateWorkspace, subAccountId, gateOwner).slice(0, 3) : [],
       });
     }
   }
@@ -535,7 +543,7 @@ Today's date: ${new Date().toISOString().slice(0, 10)}.`;
       const raw0 = cleanAssistantAnswer(result.text);
       const raw = fhContext ? (await enforceCleanRewrites(raw0, async () => "")).answer : raw0.replace(/\[\[\/?rewrite\]\]/gi, "");
       const answer = withResearchNote(dmActive ? finishDirectMailAnswer(dmConflicts, raw) : raw, researchNote);
-      return NextResponse.json({ answer, action: null, links: [...dmLinks, ...linksForAnswer(answer, subAccountId)].slice(0, 3), webResearch: webStatus, sources: webSources.map(({ n, url, title, tier, publishedAt, stale }) => ({ n, url, title, tier, publishedAt, stale })) });
+      return NextResponse.json({ answer, action: null, links: subAccountId ? ungateLinks([...dmLinks, ...linksForAnswer(answer, subAccountId)], gateWorkspace, subAccountId, gateOwner).slice(0, 3) : linksForAnswer(answer, null).slice(0, 3), webResearch: webStatus, sources: webSources.map(({ n, url, title, tier, publishedAt, stale }) => ({ n, url, title, tier, publishedAt, stale })) });
     }
     const modelAnswer =
       typeof parsed.answer === "string" && parsed.answer.trim()
@@ -558,7 +566,7 @@ Today's date: ${new Date().toISOString().slice(0, 10)}.`;
     return NextResponse.json({
       answer,
       action: sanitizeZackAction(parsed.action),
-      links: [...dmLinks, ...linksForAnswer(answer, subAccountId)].slice(0, 3),
+      links: subAccountId ? ungateLinks([...dmLinks, ...linksForAnswer(answer, subAccountId)], gateWorkspace, subAccountId, gateOwner).slice(0, 3) : linksForAnswer(answer, null).slice(0, 3),
       webResearch: webStatus,
       sources: webSources.map(({ n, url, title, tier, publishedAt, stale }) => ({ n, url, title, tier, publishedAt, stale })),
     });

@@ -213,7 +213,7 @@ export default function SettingsPage() {
   useEffect(() => {
     if (settingsTab !== "admin") return;
     const id = window.location.hash.slice(1);
-    if (!["direct-mail", "zack-memory", "data-export", "workspace-members"].includes(id)) return;
+    if (!["direct-mail", "zack-memory", "data-export", "workspace-members", "market-meter"].includes(id)) return;
     const frame = window.requestAnimationFrame(() =>
       document.getElementById(id)?.scrollIntoView({ block: "start" }),
     );
@@ -401,7 +401,13 @@ export default function SettingsPage() {
           <nav aria-label="On this page" className="bg-card flex flex-wrap gap-2 rounded-2xl border p-3 text-sm">
             <span className="text-muted-foreground w-full text-xs font-medium sm:w-auto sm:self-center">Jump to:</span>
             <a href="#zack-memory" className="hover:bg-muted rounded-full border px-3 py-1.5">Zack&apos;s memory</a>
-            <a href="#direct-mail" className="hover:bg-muted rounded-full border px-3 py-1.5">Direct Mail</a>
+            {/* Only list sections that exist here — no dead anchors. */}
+            {subAccount?.directMailEnabledByAgency === true && role === "admin" && (
+              <a href="#direct-mail" className="hover:bg-muted rounded-full border px-3 py-1.5">Direct Mail</a>
+            )}
+            {role === "admin" && (
+              <a href="#market-meter" className="hover:bg-muted rounded-full border px-3 py-1.5">Market Meter</a>
+            )}
             <a href="#data-export" className="hover:bg-muted rounded-full border px-3 py-1.5">Export data</a>
           </nav>
           {/* Account contact — the human at the client this sub-account belongs to. */}

@@ -26,21 +26,33 @@ export function GuidedSetupCard({
   renderStepActions,
   footer,
   defaultExpanded = false,
+  openStep,
+  onOpenStepChange,
 }: {
   setup: GuidedSetup;
   /** The step's one action (a field, a button). Rendered only when the step is open. */
   renderStepActions?: (step: GuidedStep, index: number) => ReactNode;
   footer?: ReactNode;
   defaultExpanded?: boolean;
+  /** Controlled open step (0-based), for flows with "Save and continue". */
+  openStep?: number;
+  onOpenStepChange?: (i: number) => void;
 }) {
   const current = currentStepIndex(setup);
   const [expanded, setExpanded] = useState(defaultExpanded);
-  const [open, setOpen] = useState<number>(current);
+  const [openState, setOpenState] = useState<number>(current);
+  const open = openStep ?? openState;
+  const setOpen = (i: number) => {
+    setOpenState(i);
+    onOpenStepChange?.(i);
+  };
   const [highlight, setHighlight] = useState<number | null>(null);
   const ref = useRef<HTMLElement>(null);
 
   // Keep the open step pinned to "current" as real state advances.
-  useEffect(() => setOpen(current), [current]);
+  useEffect(() => {
+    if (openStep === undefined) setOpenState(current);
+  }, [current, openStep]);
 
   // Deep link from Zack: ?setup=<key>&step=N
   useEffect(() => {
@@ -54,6 +66,8 @@ export function GuidedSetupCard({
       setHighlight(n - 1);
     }
     ref.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    // Runs once per setup on mount; setOpen is intentionally not a dependency.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [setup.key, setup.steps.length]);
 
   const overall = overallStatus(setup);
@@ -106,7 +120,7 @@ export function GuidedSetupCard({
                       aria-expanded={isOpen}
                       onClick={() => setOpen(isOpen ? -1 : i)}
                     >
-                      <StepIcon status={s.status} />
+                      {s.locked ? <Lock className="h-4 w-4 shrink-0 text-muted-foreground/60" aria-label="Locked" /> : <StepIcon status={s.status} />}
                       <span className={i === current ? "font-semibold" : ""}>
                         {i + 1}. {s.title}
                       </span>
@@ -121,6 +135,12 @@ export function GuidedSetupCard({
                           i === current ? "bg-primary/5" : "bg-muted/40"
                         } ${highlight === i ? "ring-2 ring-primary/50" : ""}`}
                       >
+                        {s.locked ? (
+                          <p className="text-xs text-muted-foreground" data-testid="guided-locked">
+                            Finish step {setup.steps.findIndex((x) => !isComplete(x) && x.status !== "waiting") + 1} first. {s.evidence}
+                          </p>
+                        ) : (
+                        <>
                         <p className={`text-xs ${s.status === "failed" ? "text-destructive" : "text-muted-foreground"}`}>{s.evidence}</p>
                         {s.status === "waiting" && s.waiting && (
                           <div className="space-y-1 rounded-md bg-amber-50 p-3 text-xs text-amber-950 dark:bg-amber-950/30 dark:text-amber-100" data-testid="guided-waiting">
@@ -150,6 +170,8 @@ export function GuidedSetupCard({
                           {renderStepActions?.(s, i)}
                         </div>
                         <p className="text-[11px] text-muted-foreground">{s.verification}</p>
+                        </>
+                        )}
                       </div>
                     )}
                   </li>

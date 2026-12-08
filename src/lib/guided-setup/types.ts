@@ -49,6 +49,8 @@ export interface GuidedStep {
   waiting?: GuidedWaiting | null;
   /** The one action for this step. */
   link?: { label: string; href: string; external: boolean } | null;
+  /** Locked until an earlier step is finished; opening it says which. */
+  locked?: boolean;
 }
 
 export interface GuidedSetup {
@@ -58,6 +60,8 @@ export interface GuidedSetup {
   steps: GuidedStep[];
   /** Set when the feature is off for the workspace (named as off, not broken). */
   off?: { reason: string } | null;
+  /** Status word before anything is done (default "Not connected"). */
+  idleLabel?: string;
 }
 
 export type GuidedOverall = "not_connected" | "in_progress" | "waiting" | "needs_attention" | "connected" | "off";
@@ -89,19 +93,21 @@ export function statusLine(setup: GuidedSetup): string {
   const o = overallStatus(setup);
   const i = currentStepIndex(setup);
   const n = setup.steps.length;
+  const done = setup.steps.filter(isComplete).length;
+  const where = done > 0 ? `${done} of ${n} done` : `Step ${i + 1} of ${n}`;
   switch (o) {
     case "off":
       return "Turned off";
     case "connected":
-      return "Connected";
+      return `Connected · ${n} of ${n} done`;
     case "not_connected":
-      return "Not connected";
+      return `${setup.idleLabel ?? "Not connected"} · ${where}`;
     case "waiting":
-      return `Waiting — Step ${i + 1} of ${n}`;
+      return `Waiting on step ${i + 1} · ${where}`;
     case "needs_attention":
-      return `Needs attention — Step ${setup.steps.findIndex((s) => s.status === "failed") + 1} of ${n}`;
+      return `Needs attention on step ${setup.steps.findIndex((s) => s.status === "failed") + 1} · ${where}`;
     default:
-      return `In progress — Step ${i + 1} of ${n}`;
+      return `In progress · ${where}`;
   }
 }
 

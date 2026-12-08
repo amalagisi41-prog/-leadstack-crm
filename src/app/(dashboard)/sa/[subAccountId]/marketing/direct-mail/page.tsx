@@ -30,7 +30,7 @@ const STATUS_LABEL: Record<MailCampaignDoc["status"], string> = {
  */
 export default function DirectMailPage() {
   const router = useRouter();
-  const { subAccountId, subAccount, isAdmin, saPath } = useSubAccount();
+  const { subAccountId, subAccount, isAdmin, saPath, loading: subLoading } = useSubAccount();
   const enabled = subAccount?.directMailEnabledByAgency === true;
   const connected = subAccount?.directMailConfig?.connected === true;
   const [campaigns, setCampaigns] = useState<CampaignRow[] | null>(null);
@@ -55,6 +55,12 @@ export default function DirectMailPage() {
   useEffect(() => {
     if (enabled) void load();
   }, [enabled, load]);
+
+  // Neutral loading state until the workspace (and its feature flag) has
+  // loaded — the gate message only appears once the check returns "off".
+  if (subLoading || !subAccount) {
+    return <div className="mx-auto max-w-2xl p-8" aria-busy="true"><div className="h-24 animate-pulse rounded-xl bg-muted/50" /></div>;
+  }
 
   if (!enabled) {
     return (
@@ -119,7 +125,7 @@ export default function DirectMailPage() {
           <p className="font-medium">Connect your Lob account to start.</p>
           <p className="mt-1 text-muted-foreground">
             Mail is printed and billed by Lob on your own account.{" "}
-            <Link className="text-primary underline" href={saPath("/dashboard/settings#dm-keys")}>
+            <Link className="text-primary underline" href={saPath("/dashboard/settings?tab=admin&setup=direct-mail#setup-direct-mail")}>
               Open Direct Mail settings
             </Link>
           </p>

@@ -214,11 +214,11 @@ export function computeDirectMailSetup(input: DmSetupInput, paths: { settings: s
     howTo: [
       "In Lob, open Settings → API Keys.",
       "Under \"Secret API Keys\", click Copy next to \"Test Environment\" (it starts with test_).",
-      "Paste it into \"Test secret key\" in AgentStack Settings → Direct Mail and click Save. Never paste keys into chat.",
+      "Paste it into \"Test secret key\" below and click Save. Never paste keys into chat.",
     ],
     fix: testErr ? FAILURE_FIXES[testErr.code] : null,
     failureCode: testErr?.code ?? null,
-    link: { label: "Open the Test key field", href: `${paths.settings}#dm-keys`, external: false },
+    link: { label: "Open Lob API Keys", href: LOB_URLS.apiKeys, external: true },
   });
 
   // e. Webhook
@@ -235,7 +235,7 @@ export function computeDirectMailSetup(input: DmSetupInput, paths: { settings: s
   let webhookCode: DmFailureCode | null = null;
   if (input.webhookVerified) {
     webhookStatus = "done";
-    webhookEvidence = "Verified: a signed event from Lob arrived and matched your secret.";
+    webhookEvidence = "Verified: a delivery update from Lob arrived and matched your secret.";
   } else if (secretErr) {
     webhookStatus = "failed";
     webhookCode = secretErr.code;
@@ -247,12 +247,12 @@ export function computeDirectMailSetup(input: DmSetupInput, paths: { settings: s
   } else if (noEvents) {
     webhookStatus = "failed";
     webhookCode = "webhook_no_events";
-    webhookEvidence = "Your test piece reached Lob more than 10 minutes ago, but no signed event has arrived.";
+    webhookEvidence = "Your test piece reached Lob more than 10 minutes ago, but no delivery update from Lob has arrived.";
   } else if (input.testWebhookSecretSet) {
     webhookStatus = "waiting";
     webhookEvidence = input.lastDebuggerEventAt
-      ? "Secret saved, and Lob's Debugger reached your URL. Debugger samples can't verify your secret; the first real event arrives when you send the test campaign."
-      : "Secret saved. Waiting for the first signed event from Lob, which arrives when you send the test campaign.";
+      ? "Secret saved, and Lob's test tool reached your address. Its samples can't confirm your secret; the first real delivery update arrives when you send the test campaign."
+      : "Secret saved. Waiting for the first delivery update from Lob, which arrives when you send the test campaign.";
   }
   steps.push({
     id: "webhook",
@@ -261,13 +261,13 @@ export function computeDirectMailSetup(input: DmSetupInput, paths: { settings: s
     evidence: webhookEvidence,
     howTo: [
       "In Lob, open Webhooks, choose the Test tab, and click Create.",
-      "Paste your AgentStack webhook URL (shown in Settings → Direct Mail) into the Webhook URL field.",
-      "Tick the postcard and letter events listed in Settings → Direct Mail, then save.",
-      "Open the webhook you just made, copy its signing secret, and paste it into \"Test webhook signing secret\" in AgentStack. Save.",
+      "Click Copy next to your AgentStack webhook address (below) and paste it into Lob's Webhook URL field.",
+      "Tick the postcard and letter events listed below, then save in Lob.",
+      "Open the webhook you just made, copy its signing secret, and paste it into \"Test webhook signing secret\" below. Save.",
     ],
     fix: webhookCode ? FAILURE_FIXES[webhookCode] : null,
     failureCode: webhookCode,
-    link: { label: "Open the webhook section", href: `${paths.settings}#dm-webhook`, external: false },
+    link: { label: "Open Lob Webhooks", href: LOB_URLS.webhooks, external: true },
   });
 
   // f. Test campaign
@@ -278,13 +278,13 @@ export function computeDirectMailSetup(input: DmSetupInput, paths: { settings: s
     evidence: input.testCampaignSentAt
       ? "Verified: a Test campaign reached Lob."
       : !input.senderSet
-        ? "Add your return address in Settings → Direct Mail first."
+        ? "Add your return address below first."
         : "No test campaign sent yet.",
     howTo: [
       "Open Marketing → Direct Mail and click \"New mail campaign\".",
       "Pick a template, choose a contact with a full mailing address, and fill the property details.",
-      "In step 6, review the cost, choose Test send, tick the confirmation and click \"Send test to Lob\".",
-      "Test mode never prints, mails or charges. Lob renders a real proof, and delivery tracking after \"Submitted\" can be simulated with MOCK events.",
+      "At the review step of the campaign builder, check the cost, choose Test send, tick the confirmation and click \"Send test to Lob\".",
+      "Test mode never prints, mails or charges. Lob renders a real proof, and delivery tracking after \"Submitted\" can be simulated with test events.",
     ],
     fix: null,
     failureCode: null,
@@ -305,12 +305,12 @@ export function computeDirectMailSetup(input: DmSetupInput, paths: { settings: s
     howTo: [
       "Make sure a payment method is on file in Lob first.",
       "In Lob → Settings → API Keys, under \"Secret API Keys\", copy the Live Environment key (starts with live_).",
-      "Paste it into \"Live secret key\" in Settings → Direct Mail and Save.",
+      "Paste it into \"Live secret key\" below and click Save.",
       "Before any live send, render Lob's proof in the campaign and approve it; live sends stay locked until you do.",
     ],
     fix: liveErr ? FAILURE_FIXES[liveErr.code] : null,
     failureCode: liveErr?.code ?? null,
-    link: { label: "Open the Live key field", href: `${paths.settings}#dm-keys`, external: false },
+    link: { label: "Open Lob API Keys", href: LOB_URLS.apiKeys, external: true },
   });
 
   const current = steps.find((s) => s.status !== "done" && s.status !== "confirmed") ?? null;
@@ -382,7 +382,7 @@ export function keyInChatRefusal(settingsPath: string): string {
   return [
     "I can't take API keys in chat, so I haven't read, saved or used that one, and I've removed it from our conversation.",
     "",
-    `Paste it into the **Test secret key** field instead: Workspace Settings → Direct Mail (${settingsPath}#dm-keys). That field checks the key with Lob and stores it securely; you'll only ever see the last 4 characters.`,
+    `Paste it into the **Test secret key** field instead: Workspace Settings → Direct Mail, step 3 (${settingsPath}?tab=admin&setup=direct-mail&step=3#setup-direct-mail). That field checks the key with Lob and stores it securely; you'll only ever see the last 4 characters.`,
     "",
     "Reply here once you've clicked Save and I'll check the result.",
   ].join("\n");
@@ -409,7 +409,7 @@ export function directMailSetupContext(
     if (s.id === p.currentStepId) {
       parts.push(`   CURRENT STEP. Exact steps: ${s.howTo.join(" ")}`);
       parts.push(`   Link: ${s.link.label} → ${s.link.href}`);
-      if (extra.settingsPath) parts.push(`   Open this step in AgentStack: ${extra.settingsPath}?setup=direct-mail&step=${idx + 1}#setup-direct-mail`);
+      if (extra.settingsPath) parts.push(`   Open this step in AgentStack: ${extra.settingsPath}?tab=admin&setup=direct-mail&step=${idx + 1}#setup-direct-mail`);
     }
     if (s.fix) parts.push(`   SPECIFIC FIX: ${s.fix}`);
     return parts.join("\n");
@@ -423,8 +423,8 @@ CONNECT CARD STATE: ${directMailConnectionState(p)} (derived from the same check
 DONE: ${doneList.join("; ") || "nothing yet"}
 NOT DONE: ${notDone.join("; ") || "nothing — setup complete"}
 ${lines.join("\n")}
-Webhook URL for this workspace: ${extra.webhookUrl}
-${extra.liveCheck ? `Live check just run: ${extra.liveCheck}\n` : ""}Where things are in AgentStack: Workspace Settings (${extra.settingsPath ?? "the workspace Settings page"}), Admin tab, "Direct Mail" section. Keys field: ${extra.settingsPath ?? ""}#dm-keys; webhook URL and secrets: #dm-webhook; return address: #dm-sender. Call it "Workspace Settings → Direct Mail" — never "Connect & Set Up → Settings". Campaigns: Marketing → Direct Mail. About proofs, say exactly: "${PROOF_SENTENCE}" Never say the proof is approved in Lob or by Lob.
+Webhook address: shown masked in step 4 with a Copy button. Never print or spell out the webhook address.
+${extra.liveCheck ? `Live check just run: ${extra.liveCheck}\n` : ""}Where things are in AgentStack: Workspace Settings (${extra.settingsPath ?? "the workspace Settings page"}), Admin tab, "Direct Mail" section. The Direct Mail card is a step list: each field is inside its step (Test key in step 3, webhook address and secret in step 4, return address in step 5, Live key in step 6). Link to a step as ${extra.settingsPath ?? ""}?tab=admin&setup=direct-mail&step=N#setup-direct-mail. Never mention a "Keys" section or show the webhook address itself. Call it "Workspace Settings → Direct Mail" — never "Connect & Set Up → Settings". Campaigns: Marketing → Direct Mail. About proofs, say exactly: "${PROOF_SENTENCE}" Never say the proof is approved in Lob or by Lob.
 --- END DIRECT MAIL STATE ---
 
 DIRECT MAIL WALKTHROUGH RULES (follow exactly when the user is setting up Direct Mail or asks about it):
@@ -437,7 +437,7 @@ DIRECT MAIL WALKTHROUGH RULES (follow exactly when the user is setting up Direct
 - Report results exactly as the state shows them: "connected" only when it says Verified; otherwise give the exact failure. Never guess.
 - For a FAILED step, give its SPECIFIC FIX word for word. Only if they say the fix didn't work, point them to "Still stuck? Contact support" on the checklist, which sends support this setup state.
 - NEVER accept an API key or signing secret in chat. Keys go only in the Settings fields.
-- Test mode: never prints, mails or charges. Lob renders a real proof in Test. Tracking after "Submitted" is simulated with MOCK events.
+- Test mode: never prints, mails or charges. Lob renders a real proof in Test. Tracking after "Submitted" is simulated with test events.
 - Live sends: need the Live key, a payment method in Lob, and an approved Lob proof of the exact design. Live stays locked until the proof is approved.
 - Plan: tell them to pick the plan in Settings → Direct Mail that matches Lob → Billing → Plans & Usage. AgentStack can't read their Lob plan.`;
 }
@@ -530,7 +530,7 @@ const DM_VERIFICATION: Record<DmSetupStepId, string> = {
   account: "Completes when Lob accepts your Test key. Before that, Lob can't be checked, so you can tick \"I've done this\".",
   payment: "Lob doesn't let AgentStack see your billing, so this completes only when you confirm it.",
   test_key: "Checked with Lob the moment you save the key.",
-  webhook: "Completes when Lob sends AgentStack a signed event.",
+  webhook: "Completes when the first delivery update from Lob arrives.",
   test_campaign: "Completes when a Test campaign reaches Lob.",
   live_key: "Checked with Lob the moment you save the key.",
 };
@@ -561,7 +561,7 @@ export function directMailGuidedSetup(p: DmSetupProgress): import("@/lib/guided-
       waiting:
         s.status === "waiting"
           ? {
-              on: "Lob's first signed event to AgentStack",
+              on: "the first delivery update from Lob",
               whoseMove: "Yours, then Lob's: Lob sends the event after your first Test campaign (step 5) reaches it. If you've already sent one, nothing is needed from you.",
               typical: "A few minutes after the Test campaign is submitted",
               whenClear: "This step turns done on its own and the next step opens.",

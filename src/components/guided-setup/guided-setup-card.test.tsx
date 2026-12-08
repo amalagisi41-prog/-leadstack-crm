@@ -23,7 +23,7 @@ const setup: GuidedSetup = {
 describe("GuidedSetupCard", () => {
   it("is one line at rest with the status", () => {
     render(<GuidedSetupCard setup={setup} />);
-    expect(screen.getByTestId("guided-status").textContent).toBe("Waiting — Step 2 of 3");
+    expect(screen.getByTestId("guided-status").textContent).toBe("Waiting on step 2 · 1 of 3 done");
     expect(screen.queryByTestId("guided-step-1")).toBeNull();
   });
 
@@ -46,7 +46,7 @@ describe("GuidedSetupCard", () => {
 describe("Zack step sync", () => {
   it("uses the same numbers, titles and status line as the card", () => {
     const ctx = guidedSetupContext(setup, "/sa/x/settings");
-    expect(ctx).toMatch(/STATUS LINE \(as the card shows it\): Waiting — Step 2 of 3/);
+    expect(ctx).toMatch(/STATUS LINE \(as the card shows it\): Waiting on step 2 · 1 of 3 done/);
     expect(ctx).toMatch(/Step 2 of 3 — "Second": Waiting/);
     expect(ctx).toMatch(/\/sa\/x\/settings\?setup=demo&step=2/);
     expect(ctx).toMatch(/Whose move: The carriers'/);
@@ -56,6 +56,24 @@ describe("Zack step sync", () => {
     const p = computeDirectMailSetup({}, { settings: "/s", newCampaign: "/n" });
     const g = directMailGuidedSetup(p);
     expect(g.steps.map((s) => s.title)).toEqual(p.steps.map((s) => s.title));
-    expect(statusLine(g)).toBe("Not connected");
+    expect(statusLine(g)).toBe("Not connected · Step 1 of 6");
+  });
+});
+
+describe("Prompt 70", () => {
+  it("shows a progress count and locks later steps", () => {
+    const s: GuidedSetup = {
+      key: "texting",
+      name: "Texting",
+      idleLabel: "Not started",
+      steps: [
+        { id: "a", title: "A", status: "todo", evidence: "", howTo: [], verification: "" },
+        { id: "b", title: "B", status: "todo", evidence: "", howTo: [], verification: "", locked: true },
+      ],
+    };
+    render(<GuidedSetupCard setup={s} defaultExpanded />);
+    expect(screen.getByTestId("guided-status").textContent).toBe("Not started · Step 1 of 2");
+    fireEvent.click(screen.getByRole("button", { name: /2\. B/ }));
+    expect(screen.getByTestId("guided-locked").textContent).toMatch(/Finish step 1 first/);
   });
 });

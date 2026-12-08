@@ -75,7 +75,7 @@ describe("Direct Mail setup state", () => {
     expect(statusOf(computeDirectMailSetup(base, paths), "webhook")).toBe("waiting");
     const debuggerOnly = computeDirectMailSetup({ ...base, lastDebuggerEventAt: "2026-12-05T00:00:00.000Z" }, paths);
     expect(statusOf(debuggerOnly, "webhook")).toBe("waiting");
-    expect(debuggerOnly.steps.find((s) => s.id === "webhook")!.evidence).toMatch(/can't verify your secret/);
+    expect(debuggerOnly.steps.find((s) => s.id === "webhook")!.evidence).toMatch(/can't confirm your secret/);
     expect(statusOf(computeDirectMailSetup({ ...base, webhookVerified: true }, paths), "webhook")).toBe("done");
   });
 
@@ -123,7 +123,9 @@ describe("Zack's context", () => {
   it("gives only the current step's clicks and the real webhook URL", () => {
     const p = computeDirectMailSetup({ connected: true, testKeyLast4: "ab12" }, paths);
     const ctx = directMailSetupContext(p, { webhookUrl: "https://app.test/api/webhooks/lob/x" });
-    expect(ctx).toContain("https://app.test/api/webhooks/lob/x");
+    // Prompt 70 A1: the webhook address (it carries the workspace id) never reaches Zack.
+    expect(ctx).not.toContain("https://app.test/api/webhooks/lob/x");
+    expect(ctx).toMatch(/shown masked in step 4/);
     expect(ctx.match(/CURRENT STEP\. Exact steps/g)).toHaveLength(1);
     expect(ctx).toMatch(/NEVER accept an API key/);
   });

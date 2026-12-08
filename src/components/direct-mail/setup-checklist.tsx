@@ -52,11 +52,14 @@ export function DirectMailSetupChecklist({
   isAdmin,
   refreshKey = 0,
   onProgress,
+  renderStepBody,
 }: {
   subAccountId: string;
   isAdmin: boolean;
   refreshKey?: number;
   onProgress?: (p: DmSetupProgress) => void;
+  /** The step's own field(s), rendered inside the open step. */
+  renderStepBody?: (stepId: string) => import("react").ReactNode;
 }) {
   const base = `/api/sub-accounts/${subAccountId}/direct-mail/setup`;
   const [progress, setProgress] = useState<DmSetupProgress | null>(null);
@@ -127,6 +130,7 @@ export function DirectMailSetupChecklist({
         defaultExpanded={progress.hasFailure}
         renderStepActions={(s) => (
           <>
+            {isAdmin && renderStepBody?.(s.id)}
             {isAdmin && (s.id === "test_key" || s.id === "live_key" || s.id === "webhook") && (
               <Button size="sm" variant="outline" className="h-7" onClick={() => void checkNow()} disabled={busy !== null}>
                 {busy === "check" && <Loader2 className="mr-1 h-3 w-3 animate-spin" />} Check with Lob now
