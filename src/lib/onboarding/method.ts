@@ -59,7 +59,7 @@ export const METHOD_STEPS: readonly MethodStepMeta[] = [
     name: AGENTSTACK_METHOD_STEP_NAMES[1],
     summary: "Contacts, site and channels",
     tasks: [
-      { id: "communications", label: "Connect your email or phone", href: setupPath("communications") },
+      { id: "communications", label: "Connect your email or phone", href: `${SUB_ACCOUNT_ROUTES.settings}?tab=messaging` },
       { id: "contacts", label: "Import your contacts", href: `${SUB_ACCOUNT_ROUTES.contacts}?import=1` },
       { id: "listings", label: "Connect your listings", href: setupPath("listings") },
       { id: "social", label: "Connect Facebook & Instagram", href: setupPath("social") },
@@ -88,7 +88,7 @@ export const METHOD_STEPS: readonly MethodStepMeta[] = [
     name: AGENTSTACK_METHOD_STEP_NAMES[4],
     summary: "Timely follow-up",
     tasks: [
-      { id: "sms", label: "Text and call leads from the CRM", href: SUB_ACCOUNT_ROUTES.messagingSettings },
+      { id: "sms", label: "Text and call leads from the CRM", href: SUB_ACCOUNT_ROUTES.conversations },
       { id: "lseo", label: "Start a local search campaign", href: SUB_ACCOUNT_ROUTES.marketingCampaigns },
     ],
   },

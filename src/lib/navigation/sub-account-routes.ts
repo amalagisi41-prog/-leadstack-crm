@@ -39,6 +39,7 @@ export const SUB_ACCOUNT_ROUTES = {
 
   messagingSettings: "/dashboard/settings?tab=messaging",
   marketingCampaigns: "/marketing/campaigns",
+  conversations: "/conversations",
 } as const;
 
 export type SubAccountRouteKey = keyof typeof SUB_ACCOUNT_ROUTES;
