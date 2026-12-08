@@ -9,7 +9,7 @@ import {
   type AiChatMessage,
 } from "@/lib/comms/ai/openrouter";
 import { productGuideFor } from "@/lib/assistant/product-guide";
-import { fairHousingContext } from "@/lib/assistant/fair-housing-screen";
+import { enforceCleanRewrites, fairHousingContext } from "@/lib/assistant/fair-housing-screen";
 import { loadWorkspaceMeter } from "@/lib/market-meter/store";
 import { primaryTownFromServiceArea } from "@/lib/market-meter/geography";
 import { asksAboutMarketConditions, meterAnswer, meterCoversQuestion } from "@/lib/market-meter/reading";
@@ -390,7 +390,8 @@ export async function POST(request: Request) {
       context += websiteTransferContext(currentTransfer);
     }
   }
-  context += fairHousingContext(question);
+  const fhContext = fairHousingContext(question);
+  context += fhContext;
   context += screenContext(body.screenContext);
 
   // Provider responsibilities and cost approval are fixed product facts. Do
@@ -517,7 +518,8 @@ Today's date: ${new Date().toISOString().slice(0, 10)}.`;
       if (a.type === "remember" && a.replacesId && !memory.some((m) => m.id === a.replacesId)) a.replacesId = null;
     }
     if (!parsed) {
-      const raw = cleanAssistantAnswer(result.text);
+      const raw0 = cleanAssistantAnswer(result.text);
+      const raw = fhContext ? (await enforceCleanRewrites(raw0, async () => "")).answer : raw0.replace(/\[\[\/?rewrite\]\]/gi, "");
       const answer = withResearchNote(dmActive ? finishDirectMailAnswer(dmConflicts, raw) : raw, researchNote);
       return NextResponse.json({ answer, action: null, links: [...dmLinks, ...linksForAnswer(answer, subAccountId)].slice(0, 3), webResearch: webStatus, sources: webSources.map(({ n, url, title, tier, publishedAt, stale }) => ({ n, url, title, tier, publishedAt, stale })) });
     }
@@ -525,7 +527,20 @@ Today's date: ${new Date().toISOString().slice(0, 10)}.`;
       typeof parsed.answer === "string" && parsed.answer.trim()
         ? cleanAssistantAnswer(parsed.answer).slice(0, 8000)
         : "I couldn't prepare that response. Please try asking another way.";
-    const answer = withResearchNote(dmActive ? finishDirectMailAnswer(dmConflicts, modelAnswer) : modelAnswer, researchNote);
+    const screened = fhContext
+      ? (await enforceCleanRewrites(modelAnswer, async (dirty, phrases) => {
+          const r = await callAi({
+            messages: [
+              { role: "system", content: "You rewrite real-estate listing copy so it complies with the Fair Housing Act. Describe ONLY the property (rooms, size, finishes, features) and objective location facts (distances, transit, named amenities). Never describe or target who should live there or who it suits: no 'appeals to', 'seeking', 'perfect/ideal/great for', 'discerning', 'lifestyle' aimed at buyers, no ages, family status, sex, religion, origin, or safety claims. Output only the rewritten copy, no preamble." },
+              { role: "user", content: `Original request:\n${question}\n\nThis draft rewrite still targets an audience (${phrases.map((p) => `"${p}"`).join(", ")}). Rewrite it from property and location facts only:\n${dirty}` },
+            ],
+            maxTokens: 400,
+            temperature: 0.2,
+          });
+          return cleanAssistantAnswer(r.text);
+        })).answer
+      : modelAnswer.replace(/\[\[\/?rewrite\]\]/gi, "");
+    const answer = withResearchNote(dmActive ? finishDirectMailAnswer(dmConflicts, screened) : screened, researchNote);
     return NextResponse.json({
       answer,
       action: sanitizeZackAction(parsed.action),

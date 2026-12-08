@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { CheckCircle2, Copy, ExternalLink, Loader2, Mail } from "lucide-react";
+import { CheckCircle2, Copy, Loader2, Mail } from "lucide-react";
 import { useSubAccount } from "@/context/sub-account-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,6 +41,19 @@ export function SubAccountDirectMailSection() {
   // re-reads the real state, including a just-recorded failure.
   const [savedVersion, setSavedVersion] = useState(0);
   const [setup, setSetup] = useState<DmSetupProgress | null>(null);
+  const detailsRef = useRef<HTMLDetailsElement>(null);
+  // A step's "go to the field" link (#dm-keys, #dm-webhook, #dm-sender) opens the details panel.
+  useEffect(() => {
+    const openForHash = () => {
+      const h = window.location.hash;
+      if (!h.startsWith("#dm-") || !detailsRef.current) return;
+      detailsRef.current.open = true;
+      document.getElementById(h.slice(1))?.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    openForHash();
+    window.addEventListener("hashchange", openForHash);
+    return () => window.removeEventListener("hashchange", openForHash);
+  }, [config]);
 
   const load = useCallback(async () => {
     try {
@@ -152,19 +165,12 @@ export function SubAccountDirectMailSection() {
         <DirectMailSetupChecklist subAccountId={subAccountId} isAdmin={isAdmin} refreshKey={savedVersion} onProgress={setSetup} />
       </div>
 
-      <ol className="space-y-5 text-sm">
-        <li>
-          <p className="font-medium">1. Create or sign in to your Lob account</p>
-          <p className="text-muted-foreground">
-            You accept Lob&apos;s terms yourself when you sign up. The free Developer plan is enough to start.
-          </p>
-          <a href="https://dashboard.lob.com/register" target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-primary underline underline-offset-2">
-            Open Lob <ExternalLink className="h-3 w-3" />
-          </a>
-        </li>
+      <details ref={detailsRef} className="group rounded-xl border px-5 py-4" data-testid="dm-connection-details">
+        <summary className="cursor-pointer text-sm font-medium">Connection details — keys, webhook, plan, return address</summary>
+      <ul className="mt-4 space-y-5 text-sm">
 
         <li id="dm-keys" className="scroll-mt-24 space-y-2">
-          <p className="font-medium">2. Paste your Lob secret API keys (in Lob: Settings → API Keys → &quot;Secret API Keys&quot;, not Publishable)</p>
+          <p className="font-medium">Lob secret API keys (in Lob: Settings → API Keys → &quot;Secret API Keys&quot;, not Publishable)</p>
           <div className="grid gap-3 sm:grid-cols-2">
             {field("testApiKey", "Test secret key", "test_…", config.testKeyLast4)}
             {field("liveApiKey", "Live secret key (optional until your first real send)", "live_…", config.liveKeyLast4)}
@@ -173,7 +179,7 @@ export function SubAccountDirectMailSection() {
         </li>
 
         <li id="dm-webhook" className="scroll-mt-24 space-y-2">
-          <p className="font-medium">3. Add one webhook in Lob so delivery updates come back here</p>
+          <p className="font-medium">Webhook (delivery updates)</p>
           <p className="text-muted-foreground">
             In Lob, open Webhooks, choose the Test tab (and later Live; not Debugger), click Create, paste this URL into the Webhook URL field, and select the events below. Then paste that webhook&apos;s signing secret here. Lob doesn&apos;t let apps create webhooks for you.
           </p>
@@ -197,7 +203,7 @@ export function SubAccountDirectMailSection() {
         </li>
 
         <li className="space-y-2">
-          <p className="font-medium">4. Your Lob plan</p>
+          <p className="font-medium">Your Lob plan</p>
           <select className="h-9 rounded-md border bg-background px-2 text-sm" value={tier} onChange={(e) => setTier(e.target.value as LobTier)}>
             <option value="developer">Developer (free)</option>
             <option value="startup">Startup</option>
@@ -208,7 +214,7 @@ export function SubAccountDirectMailSection() {
         </li>
 
         <li id="dm-sender" className="scroll-mt-24 space-y-2">
-          <p className="font-medium">5. Return address on every piece (your business, not ours)</p>
+          <p className="font-medium">Return address on every piece (your business, not ours)</p>
           <div className="grid gap-3 sm:grid-cols-2">
             {s("name", "Name (agent or team)")}
             {s("company", "Brokerage")}
@@ -219,7 +225,8 @@ export function SubAccountDirectMailSection() {
             {s("zip", "ZIP")}
           </div>
         </li>
-      </ol>
+      </ul>
+      </details>
 
       <div className="mt-6 flex flex-wrap gap-2">
         <Button onClick={() => void save()} disabled={busy}>

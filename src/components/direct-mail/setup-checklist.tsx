@@ -1,13 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import Link from "next/link";
-import { AlertTriangle, CheckCircle2, Circle, Clock, Copy, ExternalLink, Loader2, Sparkles, UserCheck } from "lucide-react";
+import { Copy, Loader2, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { openAskAssistant } from "@/components/dashboard/ask-assistant-panel";
 import { openCrispChatWithMessage } from "@/lib/crisp";
-import type { DmSetupProgress, DmStep } from "@/lib/direct-mail/setup-guide";
+import { directMailGuidedSetup, type DmSetupProgress } from "@/lib/direct-mail/setup-guide";
+import { GuidedSetupCard } from "@/components/guided-setup/guided-setup-card";
 import { dmFetch } from "./dm-api";
 
 export const ZACK_LOB_PROMPT = "Walk me through connecting Lob, one step at a time.";
@@ -30,14 +30,6 @@ export function DirectMailZackOffer() {
       </Button>
     </div>
   );
-}
-
-function StatusIcon({ status }: { status: DmStep["status"] }) {
-  if (status === "done") return <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-label="Done" />;
-  if (status === "confirmed") return <UserCheck className="h-4 w-4 text-emerald-600" aria-label="Confirmed by you" />;
-  if (status === "failed") return <AlertTriangle className="h-4 w-4 text-destructive" aria-label="Failed" />;
-  if (status === "waiting") return <Clock className="h-4 w-4 text-amber-600" aria-label="Waiting" />;
-  return <Circle className="h-4 w-4 text-muted-foreground" aria-label="Not done" />;
 }
 
 /** The support message: setup state only, never keys or secrets. */
@@ -124,79 +116,41 @@ export function DirectMailSetupChecklist({
   }
 
   if (!progress) return null;
-  const done = progress.steps.filter((s) => s.status === "done" || s.status === "confirmed").length;
   const escalate = progress.steps.some((s) => s.status === "failed" && triedFix[s.id]);
 
+  const guided = directMailGuidedSetup(progress);
   return (
-    <section className="space-y-3 rounded-xl border p-4" aria-label="Direct Mail setup checklist" data-testid="dm-setup-checklist">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className="text-sm font-semibold">Setup checklist</p>
-          <p className="text-xs text-muted-foreground">{done} of {progress.steps.length} done. Each step is checked against your real setup.</p>
-        </div>
-        {isAdmin && (
-          <Button size="sm" variant="outline" onClick={() => void checkNow()} disabled={busy !== null}>
-            {busy === "check" && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />} Check with Lob now
-          </Button>
-        )}
-      </div>
+    <div className="space-y-3" data-testid="dm-setup-checklist">
       {checkResult && <p className="rounded-lg bg-muted/60 p-2 text-xs">Just checked: {checkResult}</p>}
-
-      <ol className="space-y-2">
-        {progress.steps.map((s, i) => {
-          const current = s.id === progress.currentStepId;
-          return (
-            <li key={s.id} className={`rounded-lg border p-3 text-sm ${current ? "border-primary/50 bg-primary/5" : ""}`}>
-              <div className="flex items-start gap-2">
-                <span className="mt-0.5"><StatusIcon status={s.status} /></span>
-                <div className="min-w-0 flex-1 space-y-1">
-                  <p className="font-medium">
-                    {i + 1}. {s.title}
-                    {s.status === "confirmed" && <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-[11px] font-normal text-muted-foreground">Confirmed by you</span>}
-                  </p>
-                  <p className={`text-xs ${s.status === "failed" ? "text-destructive" : "text-muted-foreground"}`}>{s.evidence}</p>
-                  {(current || s.status === "failed") && (
-                    <ol className="list-decimal space-y-0.5 pl-5 text-xs">
-                      {s.howTo.map((h) => <li key={h}>{h}</li>)}
-                    </ol>
-                  )}
-                  {s.fix && (
-                    <div className="rounded-md bg-destructive/10 p-2 text-xs">
-                      <p><strong>Fix:</strong> {s.fix}</p>
-                      {!triedFix[s.id] && (
-                        <button type="button" className="mt-1 underline" onClick={() => setTriedFix({ ...triedFix, [s.id]: true })}>
-                          I tried this fix and it still fails
-                        </button>
-                      )}
-                    </div>
-                  )}
-                  <div className="flex flex-wrap items-center gap-3 pt-1 text-xs">
-                    {s.link.external ? (
-                      <a href={s.link.href} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary underline underline-offset-2">
-                        {s.link.label} <ExternalLink className="h-3 w-3" />
-                      </a>
-                    ) : (
-                      <Link href={s.link.href} className="text-primary underline underline-offset-2">{s.link.label}</Link>
-                    )}
-                    {isAdmin && (s.id === "account" || s.id === "payment") && s.status !== "done" && (
-                      s.status === "confirmed" ? (
-                        <button type="button" className="text-muted-foreground underline" disabled={busy !== null} onClick={() => void confirm(s.id as "account" | "payment", false)}>
-                          Undo
-                        </button>
-                      ) : (
-                        <Button size="sm" variant="outline" className="h-7" disabled={busy !== null} onClick={() => void confirm(s.id as "account" | "payment", true)}>
-                          {busy === s.id && <Loader2 className="mr-1 h-3 w-3 animate-spin" />} I&apos;ve done this
-                        </Button>
-                      )
-                    )}
-                  </div>
-                </div>
-              </div>
-            </li>
-          );
-        })}
-      </ol>
-
+      <GuidedSetupCard
+        setup={guided}
+        defaultExpanded={progress.hasFailure}
+        renderStepActions={(s) => (
+          <>
+            {isAdmin && (s.id === "test_key" || s.id === "live_key" || s.id === "webhook") && (
+              <Button size="sm" variant="outline" className="h-7" onClick={() => void checkNow()} disabled={busy !== null}>
+                {busy === "check" && <Loader2 className="mr-1 h-3 w-3 animate-spin" />} Check with Lob now
+              </Button>
+            )}
+            {isAdmin && (s.id === "account" || s.id === "payment") && s.status !== "done" && (
+              s.status === "confirmed" ? (
+                <button type="button" className="text-xs text-muted-foreground underline" disabled={busy !== null} onClick={() => void confirm(s.id as "account" | "payment", false)}>
+                  Undo
+                </button>
+              ) : (
+                <Button size="sm" variant="outline" className="h-7" disabled={busy !== null} onClick={() => void confirm(s.id as "account" | "payment", true)}>
+                  {busy === s.id && <Loader2 className="mr-1 h-3 w-3 animate-spin" />} I&apos;ve done this
+                </Button>
+              )
+            )}
+            {s.status === "failed" && !triedFix[s.id] && (
+              <button type="button" className="text-xs underline" onClick={() => setTriedFix({ ...triedFix, [s.id]: true })}>
+                I tried this fix and it still fails
+              </button>
+            )}
+          </>
+        )}
+      />
       {escalate && (
         <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100">
           <p className="font-medium">Still stuck? Contact support</p>
@@ -213,6 +167,6 @@ export function DirectMailSetupChecklist({
           )}
         </div>
       )}
-    </section>
+    </div>
   );
 }
