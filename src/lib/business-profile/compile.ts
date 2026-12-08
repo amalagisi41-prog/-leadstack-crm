@@ -4,6 +4,7 @@ import {
   SERVICE_SPECIALTIES,
   type BusinessProfileContent,
 } from "@/types/business-profile";
+import { withoutTemplates } from "./templates";
 
 /**
  * Pure helpers that turn the structured Business Profile into (a) the text
@@ -34,8 +35,10 @@ function line(label: string, value: string | undefined | null): string | null {
  * every AI turn across every channel.
  */
 export function compileBusinessProfilePrompt(
-  p: BusinessProfileContent,
+  raw: BusinessProfileContent,
 ): string | null {
+  // Starter/template values never reach an agent (Prompt 70 B4).
+  const p = withoutTemplates(raw);
   // Guardrails + brand voice are defaults that ride along with a real
   // profile — they must NOT, on their own, cause a near-empty block to be
   // injected into every AI turn. Require at least one substantive field the
@@ -46,6 +49,8 @@ export function compileBusinessProfilePrompt(
       p.brokerage,
       p.licenseStates,
       p.licenseNumber,
+      p.title,
+      p.scripts,
       p.phone,
       p.email,
       p.website,
@@ -80,11 +85,15 @@ export function compileBusinessProfilePrompt(
 
   const identity = [
     line("Agent", p.agentName),
+    line("Professional title", p.title),
+    line("Business legal name", p.businessLegalName),
     line("Brokerage", p.brokerage),
     line("Licensed in", p.licenseStates),
+    line("License number", p.licenseNumber),
     line("Phone", p.phone),
     line("Email", p.email),
     line("Website", p.website),
+    line("Office address", [p.officeStreet, p.officeCity, [p.officeState, p.officeZip].filter((x) => (x ?? "").trim()).join(" ")].filter((x) => (x ?? "").trim()).join(", ")),
     line("Languages", p.languages),
   ].filter(Boolean);
 
@@ -138,6 +147,7 @@ export function compileBusinessProfilePrompt(
     line("Buyer process", p.buyerProcess),
     line("Seller process", p.sellerProcess),
     line("Listing description style", p.listingCopyStyle),
+    line("Approved scripts", p.scripts),
   ].filter(Boolean);
 
   const documentLines = p.documents
@@ -194,7 +204,10 @@ ${groups.join("\n\n")}
  * most to grounding the AI. Drives the onboarding "Business Profile: 70%
  * complete" indicator.
  */
-export function businessProfileCompleteness(p: BusinessProfileContent): number {
+export function businessProfileCompleteness(raw: BusinessProfileContent): number {
+  // A field holding a starter value counts as empty, so a profile with
+  // template values in required fields can't show 100%.
+  const p = withoutTemplates(raw);
   // Optional enrichment improves the master prompt over time, but does not
   // block a user from reaching a launch-ready profile.
   const hasBusinessFacts = Boolean(p.agentName.trim() || p.brokerage.trim() || p.phone.trim() || p.email.trim() || p.serviceAreas.trim() || p.services.length || p.bio.trim() || p.priceRanges.trim() || p.website.trim());

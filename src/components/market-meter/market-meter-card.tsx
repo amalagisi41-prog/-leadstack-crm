@@ -14,14 +14,19 @@ interface TabPayload {
   lastRefresh: RefreshLog | null;
   lastAttemptAt: string | null;
   plan: PlanLine | null;
+  timezone?: string;
   canEdit: boolean;
 }
 
 const ORDER: TabLevel[] = ["zip", "county", "state", "national"];
 const FALLBACK: Record<TabLevel, string> = { zip: "ZIP", county: "County", state: "State", national: "United States" };
 
-function dateOf(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: "UTC" });
+function dateOf(iso: string, timeZone?: string): string {
+  try {
+    return new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric", timeZone: timeZone || "America/New_York" });
+  } catch {
+    return new Date(iso).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+  }
 }
 
 /**
@@ -97,7 +102,7 @@ export function MarketMeterCard({ subAccountId }: { subAccountId: string }) {
               <div><dt className="text-xs text-muted-foreground">Median days on market</dt><dd className="font-semibold">{v.manual.inputs.medianDaysOnMarket}</dd></div>
             </dl>
             <p className="text-xs text-muted-foreground">
-              Manual reading · {v.areaLabel} · {monthLabel(v.manual.month)} · entered {dateOf(v.manual.enteredAt)} · {v.manual.source}
+              Manual reading · {v.areaLabel} · {monthLabel(v.manual.month)} · entered {dateOf(v.manual.enteredAt, data?.timezone)} · {v.manual.source}
               {monthsBehind(v.manual.month, new Date()) > 2 ? " · more than two months old" : ""}
             </p>
           </div>
@@ -122,10 +127,16 @@ export function MarketMeterCard({ subAccountId }: { subAccountId: string }) {
 
       {v && (
         <p className="mt-3 text-[11px] text-muted-foreground" data-testid="refreshes-monthly">
-          {updated ? `Updated ${dateOf(updated)}` : attempted ? `Last checked ${dateOf(attempted)}` : "Not checked yet"} · refreshes monthly
+          {updated ? `Updated ${dateOf(updated, data?.timezone)}` : attempted ? `Last checked ${dateOf(attempted, data?.timezone)}` : "Not checked yet"} · refreshes monthly
         </p>
       )}
 
+      {data?.canEdit && data.plan && (
+        <p className={`mt-3 text-[11px] ${data.plan.warn ? "font-medium text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`} data-testid="plan-line-header">
+          Market data plan: used {data.plan.used} of {data.plan.plan.toLocaleString("en-US")} in {data.plan.month} · {data.plan.geographiesRefreshed} geographies refreshed this cycle · projected {data.plan.projectedLookups} lookups a month across all workspaces
+          {data.plan.warn ? " — over 80% of the plan; step up the RentCast tier." : ""}
+        </p>
+      )}
       {data?.canEdit && data.lastRefresh && (
         <details className="mt-3 text-[11px] text-muted-foreground" data-testid="market-refresh-log">
           <summary className="cursor-pointer">What the last data refresh found (admins only)</summary>

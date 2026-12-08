@@ -108,7 +108,7 @@ export function SubAccountA2pSection() {
     let cancelled = false;
     fetch(`/api/sub-accounts/${subAccountId}/business-profile`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((data: { profile?: { businessLegalName?: string; brokerage?: string; agentName?: string; website?: string; email?: string; phone?: string } } | null) => {
+      .then((data: { profile?: { businessLegalName?: string; brokerage?: string; agentName?: string; website?: string; email?: string; phone?: string; officeStreet?: string; officeCity?: string; officeState?: string; officeZip?: string } } | null) => {
         const p = data?.profile;
         if (cancelled) return;
         if (p) {
@@ -120,6 +120,11 @@ export function SubAccountA2pSection() {
             websiteUrl: d.websiteUrl || p.website || "",
             supportEmail: d.supportEmail || p.email || "",
             supportPhone: d.supportPhone || p.phone || "",
+            // The one business address lives in the Blueprint (Prompt 70 B3).
+            street: d.street || p.officeStreet || "",
+            city: d.city || p.officeCity || "",
+            state: d.state || p.officeState || "",
+            zip: d.zip || p.officeZip || "",
           }));
         }
       })

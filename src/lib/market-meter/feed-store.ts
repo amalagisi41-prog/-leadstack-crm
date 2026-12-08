@@ -43,6 +43,8 @@ export interface WorkspaceTabs {
   areas: Partial<Record<TabLevel, MarketArea>>;
   defaultLevel: TabLevel;
   zipSource: string | null;
+  /** Workspace timezone for every date the card shows (Prompt 70 C2). */
+  timezone: string;
 }
 
 /**
@@ -59,6 +61,7 @@ export async function loadTabs(subAccountId: string): Promise<WorkspaceTabs> {
     db.collection(`subAccounts/${subAccountId}/website`).select("business_zip").limit(5).get(),
   ]);
   const d = (sub.data() ?? {}) as {
+    timezone?: string;
     marketMeterArea?: MarketArea | null;
     marketMeterZip?: string | null;
     a2pRegistration?: { zip?: string } | null;
@@ -70,6 +73,7 @@ export async function loadTabs(subAccountId: string): Promise<WorkspaceTabs> {
   let zipSource: string | null = null;
   const candidates: Array<[string | null | undefined, string]> = [
     [d.marketMeterZip, "Workspace Settings → Market Meter"],
+    [((profile.data() as Partial<BusinessProfileContent> | undefined)?.officeZip ?? "") as string, "Business Blueprint office address"],
     [siteZip, "website business address"],
     [d.a2pRegistration?.zip, "texting registration address"],
     [d.directMailConfig?.sender?.zip, "Direct Mail return address"],
@@ -96,7 +100,7 @@ export async function loadTabs(subAccountId: string): Promise<WorkspaceTabs> {
     }
   }
   if (!areas.state && areas.county) areas.state = parentArea(areas.county) ?? undefined;
-  return { areas, defaultLevel: chosen ? chosen.level : areas.county ? "county" : areas.state ? "state" : "national", zipSource };
+  return { areas, defaultLevel: chosen ? chosen.level : areas.county ? "county" : areas.state ? "state" : "national", zipSource, timezone: d.timezone || "America/New_York" };
 }
 
 /** The default tab's area — what Zack answers about. */
@@ -379,3 +383,31 @@ export async function saveManual(subAccountId: string, m: ManualReading | null):
   else await ref.delete();
 }
 
+
+/**
+ * The plan line computed live from current counters (Prompt 70 C1), so it
+ * renders in every state — including an exhausted plan before any cycle.
+ * Projection = distinct ZIPs across the registered geographies in use.
+ */
+export async function livePlanLine(now = new Date()): Promise<PlanLine> {
+  const db = getAdminDb();
+  const month = monthKey(now);
+  const [usage, stored, registry] = await Promise.all([
+    db.doc("system/rentcastUsage").get(),
+    loadPlanLine(),
+    registryCol().get(),
+  ]);
+  const u = usage.data() as { month?: string; calls?: number } | undefined;
+  const areas = registry.docs.map((d) => (d.data() as { area: MarketArea }).area).filter((a) => a && a.level !== "national");
+  const plan = planSize();
+  const projectedLookups = projectLookups(areas);
+  return {
+    month,
+    used: u?.month === month ? u.calls ?? 0 : 0,
+    plan,
+    geographiesRefreshed: stored?.month === month ? stored.geographiesRefreshed : 0,
+    projectedLookups,
+    warn: projectedLookups > plan * 0.8,
+    computedAt: now.toISOString(),
+  };
+}

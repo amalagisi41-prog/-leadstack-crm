@@ -23,14 +23,14 @@ describe("compileBusinessProfilePrompt", () => {
   it("includes identity + market fields when present", () => {
     const out = compileBusinessProfilePrompt(
       make({
-        agentName: "Jane Agent",
+        agentName: "Dana Smith",
         brokerage: "KW Metro",
         serviceAreas: "Maplewood, Millburn",
         services: ["buyers", "first_time_buyers"],
       }),
     );
     expect(out).toContain("AGENT BUSINESS PROFILE");
-    expect(out).toContain("Jane Agent");
+    expect(out).toContain("Dana Smith");
     expect(out).toContain("KW Metro");
     expect(out).toContain("Maplewood, Millburn");
     // Service ids map to human labels.
@@ -94,15 +94,18 @@ describe("compileBusinessProfilePrompt", () => {
     expect(out).not.toContain("Incomplete");
   });
 
-  it("never includes scripts — dashboard-only, not sent to the AI", () => {
-    const out = compileBusinessProfilePrompt(
-      make({
-        agentName: "X",
-        scripts: "Cold-call opener: Hi, this is Jane...",
-      }),
-    )!;
-    expect(out).not.toContain("Cold-call opener");
-    expect(out).not.toContain("Hi, this is Jane");
+  it("includes real scripts but never the starter script (Prompt 70 B2/B4)", () => {
+    const real = compileBusinessProfilePrompt(make({ agentName: "X", scripts: "Open with: Thanks for reaching out about the listing." }))!;
+    expect(real).toContain("Approved scripts: Open with");
+    const starter = compileBusinessProfilePrompt(make({ agentName: "X", scripts: "Cold-call opener: Hi, this is Jane with Keller Williams. I noticed..." }))!;
+    expect(starter).not.toContain("Hi, this is Jane");
+  });
+
+  it("includes license number and title, and drops template values", () => {
+    const out = compileBusinessProfilePrompt(make({ agentName: "Dana Real", licenseNumber: "RES.0812345", title: "Broker", brokerageDisclosure: "Jane Agent, Keller Williams — Lic# 1234567" }))!;
+    expect(out).toContain("License number: RES.0812345");
+    expect(out).toContain("Professional title: Broker");
+    expect(out).not.toContain("Lic# 1234567");
   });
 
   it("includes brand DNA, ordered right after identity and before market", () => {
