@@ -294,6 +294,9 @@ export async function POST(request: Request) {
         compileBusinessProfilePrompt(profile) ?? profileContext(profile);
     }
     gateWorkspace = workspaceSnap.data() as Record<string, unknown> | undefined;
+    // Prompt 71 #1/#3/#4: setup answers come only from the live state blocks
+    // for THIS workspace; earlier messages may describe another workspace.
+    context += "\n\nSETUP ANSWER RULES: Answer any question about connecting, setting up or finding a feature ONLY from the live WORKSPACE STATE / SETUP blocks in this message for the current workspace — never from general product knowledge and never from earlier messages in this conversation, which may describe a different workspace. If a feature is off here, say so first, give the Features & access path, and describe its settings only as what appears after it's turned on. Use only real names: Lob keys are the \"Test key\" and \"Live key\" (never \"Publishable\" or \"public key\"); direct-mail campaigns are built in Marketing → Direct Mail (not Marketing → Campaigns).";
     context += foundationContext(workspaceSnap.data()?.onboardingFoundation);
     context += workspaceStateContext({
       ...workspaceSnap.data(),
@@ -365,8 +368,23 @@ export async function POST(request: Request) {
     }
     // Direct Mail setup: always read live state for setup questions.
     const ws = workspaceSnap.data() as SubAccountDoc | undefined;
-    if (ws && ws.directMailEnabledByAgency !== true && asksAboutDirectMail(question, currentPath)) {
-      context += "\n\nDIRECT MAIL (live workspace state): Direct Mail is an AgentStack feature, but it is NOT turned on for this workspace yet. " + (viewerIsOwner ? "You (the agency owner) turn it on in Agency → Sub-accounts → Features & access." : "The agency owner turns it on in Agency → Sub-accounts → Features & access.") + " Say it exists but isn't turned on here; never say it isn't part of AgentStack. Once on: proof approval is at step 5 of the campaign builder inside AgentStack, and Lob keys go in Workspace Settings → Direct Mail.";
+    if (ws && ws.directMailEnabledByAgency !== true && /direct[- ]?mail|\blob\b|postcard|mailer/i.test(question)) {
+      // Prompt 71 #2: deterministic, from live state — never a model guess.
+      // Order: it's off here → the owner path → what happens after it's on.
+      const answer = [
+        "**Direct Mail isn't turned on for this workspace yet.**",
+        "",
+        viewerIsOwner
+          ? "1. You can turn it on in **Agency → Sub-accounts → Features & access** (tick Direct Mail for this workspace)."
+          : "1. Your agency owner turns it on in **Agency → Sub-accounts → Features & access**. Ask them to switch on Direct Mail for this workspace.",
+        "2. Once it's on, Workspace Settings will show a **Direct Mail** section with a step-by-step list: you'll create your own Lob account, then paste your Lob **Test key** (and later your **Live key**).",
+        "3. After that, you'll build campaigns in **Marketing → Direct Mail**.",
+      ].join("\n");
+      return NextResponse.json({
+        answer,
+        action: null,
+        links: viewerIsOwner ? [{ label: "Open Features & access", href: `/agency/sub-accounts?manage=${encodeURIComponent(subAccountId)}` }] : [],
+      });
     }
     if (ws?.directMailEnabledByAgency === true && asksAboutDirectMail(question, currentPath)) {
       try {

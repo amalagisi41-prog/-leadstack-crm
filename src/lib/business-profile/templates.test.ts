@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMPTY_BUSINESS_PROFILE } from "@/types/business-profile";
+import { EMPTY_BUSINESS_PROFILE, type BusinessProfileContent } from "@/types/business-profile";
 import { businessProfileCompleteness } from "./compile";
 import { blueprintRecall } from "./recall";
 import { templateFields } from "./templates";
@@ -11,7 +11,7 @@ const artisanLike = {
   licenseStates: "CT, MA",
   phone: "203-555-0100",
   serviceAreas: "Stamford, Darien",
-  services: [],
+  services: ["buyers"] as BusinessProfileContent["services"],
   website: "https://example.com",
   brokerageDisclosure: "Jane Agent, Keller Williams — Lic# 1234567",
   testimonials: "“Jane sold our home in 6 days over asking.” — The Rivers family",
@@ -36,5 +36,25 @@ describe("Prompt 70 B4/B1", () => {
     expect(a).toMatch(/Marr & Caruso/);
     expect(a).toMatch(/CT, MA/);
     expect(a).not.toMatch(/Keller Williams|Rate Inc|Essex County/);
+  });
+});
+
+describe("Prompt 71 — starter variants and honest meter", () => {
+  it("catches the live Artisan variants", () => {
+    const live = {
+      ...EMPTY_BUSINESS_PROFILE,
+      brokerageDisclosure: "Jane Agent, Keller Williams - Lic # 1234567",
+      testimonials: '"Jane sold our home in 6 days over asking." - The Rivers family',
+      scripts: "Hi, this is Jane with Keller Williams. I noticed your home…",
+      vendors: "Sam at Rate Inc · Ace Home Inspections",
+    };
+    expect(templateFields(live).sort()).toEqual(["brokerageDisclosure", "scripts", "testimonials", "vendors"]);
+  });
+
+  it("never reads 100% while starter content remains, and moves when replaced", () => {
+    const full = { ...artisanLike, priceRanges: "$500k–$2M" };
+    expect(businessProfileCompleteness(full)).toBeLessThan(100);
+    const cleaned = { ...full, brokerageDisclosure: "", testimonials: "", scripts: "", vendors: "", bio: "Real bio.", logoUrl: "" };
+    expect(businessProfileCompleteness(cleaned)).toBe(100);
   });
 });

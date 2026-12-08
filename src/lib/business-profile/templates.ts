@@ -30,6 +30,7 @@ export const TEMPLATE_VALUES: Partial<Record<keyof BusinessProfileContent, { exa
   testimonials: { startsWith: ["“Jane sold our home in 6 days over asking.”", "\"Jane sold our home in 6 days over asking.\"", "Jane sold our home in 6 days over asking"] },
   scripts: { startsWith: ["Cold-call opener: Hi, this is Jane with Keller Williams", "Hi, this is Jane with Keller Williams"] },
   logoUrl: { startsWith: ["https://yourcdn.com/"] },
+  headshotUrl: { startsWith: ["https://yourcdn.com/"] },
 };
 
 export const TEMPLATE_FIELD_LABELS: Partial<Record<keyof BusinessProfileContent, string>> = {
@@ -38,16 +39,38 @@ export const TEMPLATE_FIELD_LABELS: Partial<Record<keyof BusinessProfileContent,
   serviceAreas: "Service areas", priceRanges: "Price ranges", specialties: "Specialties", businessHours: "Business hours",
   responsePreference: "Lead response preference", googleBusinessProfileUrl: "Google Business Profile link",
   brokerageDisclosure: "Brokerage disclosure", bio: "Bio", vendors: "Preferred vendors", testimonials: "Testimonials",
-  scripts: "Scripts", logoUrl: "Logo",
+  scripts: "Scripts", logoUrl: "Logo", headshotUrl: "Headshot",
+};
+
+/** Lowercase letters/digits only, so quotes, dashes, "·" and spacing variants all match. */
+function norm(x: string): string {
+  return x.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
+
+/**
+ * Phrases that only appear in our starter text, matched anywhere in the
+ * value (Prompt 71: the live Artisan values were variants of the shipped
+ * strings, so exact/prefix matching missed them).
+ */
+const STARTER_PHRASES: Partial<Record<keyof BusinessProfileContent, string[][]>> = {
+  brokerageDisclosure: [["jane agent", "keller williams"], ["lic 1234567"]],
+  testimonials: [["jane sold our home"], ["rivers family"]],
+  scripts: [["this is jane", "keller williams"], ["hi this is jane"]],
+  vendors: [["sam at rate inc"], ["ace home inspections"]],
+  bio: [["essex county", "maplewood"], ["11 years serving essex county"]],
+  logoUrl: [["yourcdn com"]],
+  headshotUrl: [["yourcdn com"]],
 };
 
 export function isTemplateValue(key: keyof BusinessProfileContent, value: unknown): boolean {
   if (typeof value !== "string") return false;
   const v = value.trim().toLowerCase();
   if (!v) return false;
+  const n = norm(v);
+  if (STARTER_PHRASES[key]?.some((all) => all.every((ph) => n.includes(ph)))) return true;
   const t = TEMPLATE_VALUES[key];
   if (!t) return false;
-  return Boolean(t.exact?.some((e) => e.toLowerCase() === v) || t.startsWith?.some((p) => v.startsWith(p.toLowerCase())));
+  return Boolean(t.exact?.some((e) => norm(e) === n) || t.startsWith?.some((p) => n.startsWith(norm(p))));
 }
 
 /** Fields still holding a starter value. */

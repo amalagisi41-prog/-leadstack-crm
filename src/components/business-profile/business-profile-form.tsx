@@ -173,6 +173,15 @@ function Field({
   );
 }
 
+function StarterFlag({ show }: { show: boolean }) {
+  if (!show) return null;
+  return (
+    <span className="mt-1 inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-900 dark:bg-amber-900/40 dark:text-amber-100" data-testid="starter-flag">
+      Starter content — replace with your own
+    </span>
+  );
+}
+
 function Section({
   title,
   desc,
@@ -668,7 +677,19 @@ export function BusinessProfileForm() {
     real.services.length === 0 ? "Choose at least one service" : null,
     !(real.bio.trim() || real.priceRanges.trim()) ? "Add a short bio or price range" : null,
     !real.website.trim() ? "Add your website" : null,
+    ...starterFields.map((k) => `Replace the starter text in ${TEMPLATE_FIELD_LABELS[k] ?? k}`),
   ].filter((step): step is string => Boolean(step));
+
+  // Persona disclosure (Prompt 71 #7): shown BEFORE generating.
+  const personaSources = (Object.keys(TEMPLATE_FIELD_LABELS) as (keyof BusinessProfileContent)[])
+    .filter((k) => String(real[k] ?? "").trim())
+    .map((k) => TEMPLATE_FIELD_LABELS[k]!);
+  const personaRequired: Array<[keyof BusinessProfileContent, string]> = [["agentName", "Agent name"], ["brokerage", "Brokerage"], ["serviceAreas", "Service areas"]];
+  const personaGaps = [
+    ...personaRequired.filter(([k]) => !String(real[k] ?? "").trim()).map(([k, label]) => (starterFields.includes(k) ? `${label} (still starter text — required)` : `${label} (required)`)),
+    ...(!real.phone.trim() && !real.email.trim() ? ["A phone or email (required)"] : []),
+    ...starterFields.filter((k) => !personaRequired.some(([r]) => r === k)).map((k) => `${TEMPLATE_FIELD_LABELS[k] ?? k} (starter text — will be skipped)`),
+  ];
 
   function handleGoogleProfileImported(
     importedProfile: Partial<BusinessProfileContent>
@@ -1247,6 +1268,7 @@ export function BusinessProfileForm() {
               onChange={(e) => set("brokerageDisclosure", e.target.value)}
               placeholder="Jane Agent, Keller Williams — Lic# 1234567"
             />
+            <StarterFlag show={starterFields.includes("brokerageDisclosure")} />
           </Field>
           <Field label="Opt-out language" {...ai("optOutLanguage")}>
             <input
@@ -1272,6 +1294,7 @@ export function BusinessProfileForm() {
             onChange={(e) => set("bio", e.target.value)}
             placeholder="11 years serving Essex County. Top 1% in Maplewood. Known for…"
           />
+            <StarterFlag show={starterFields.includes("bio")} />
         </Field>
         <Field label="Professional headshot">
           {content.headshotUrl ? (
@@ -1404,6 +1427,7 @@ export function BusinessProfileForm() {
             onChange={(e) => set("vendors", e.target.value)}
             placeholder="Lender: Sam at Rate Inc. · Inspector: Ace Home Inspections"
           />
+            <StarterFlag show={starterFields.includes("vendors")} />
         </Field>
         <Field label="Testimonials" {...ai("testimonials")}>
           <textarea
@@ -1413,6 +1437,7 @@ export function BusinessProfileForm() {
             onChange={(e) => set("testimonials", e.target.value)}
             placeholder="“Jane sold our home in 6 days over asking.” — The Rivers family"
           />
+            <StarterFlag show={starterFields.includes("testimonials")} />
         </Field>
       </Section>
 
@@ -1583,6 +1608,7 @@ export function BusinessProfileForm() {
             onChange={(e) => set("scripts", e.target.value)}
             placeholder="Cold-call opener: Hi, this is Jane with Keller Williams. I noticed..."
           />
+            <StarterFlag show={starterFields.includes("scripts")} />
         </Field>
       </Section>
 
@@ -1650,6 +1676,12 @@ export function BusinessProfileForm() {
               and apply it to every channel — chat, SMS, and voice. You can fine
               tune it later on the AI Agents page.
             </p>
+            <div className="mt-3 space-y-1 text-xs" data-testid="persona-disclosure">
+              <p><span className="font-medium">Built from:</span> {personaSources.join(", ") || "nothing yet"}</p>
+              {personaGaps.length > 0 && (
+                <p className="text-amber-800 dark:text-amber-300"><span className="font-medium">Missing or starter text:</span> {personaGaps.join(", ")}</p>
+              )}
+            </div>
             <Button
               className="mt-3"
               size="sm"
