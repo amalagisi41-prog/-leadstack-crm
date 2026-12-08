@@ -239,9 +239,7 @@ export function BusinessProfileForm() {
   const [previewOpen, setPreviewOpen] = useState(false);
   const [importUrl, setImportUrl] = useState("");
   const [importing, setImporting] = useState(false);
-  const [assistingField, setAssistingField] = useState<
-    keyof BusinessProfileContent | null
-  >(null);
+  const [assistingField, setAssistingField] = useState<string | null>(null);
   const [mediaOpen, setMediaOpen] = useState<
     "logoUrl" | "headshotUrl" | "buyerGuideUrl" | "sellerGuideUrl" | null
   >(null);
@@ -399,6 +397,57 @@ export function BusinessProfileForm() {
       setAssistingField(null);
     }
   }
+
+  // Prompt 76B §4: AI assist for list items (objections, FAQs, documents).
+  // Same endpoint and screening as the other sections; the draft lands in the
+  // field for the operator to edit, and nothing saves until they press Save.
+  async function assistItem(
+    key: "objection" | "objectionResponse" | "faqQuestion" | "faqAnswer" | "documentLabel",
+    label: string,
+    currentValue: string,
+    apply: (value: string) => void,
+    busyKey: string
+  ) {
+    setAssistingField(busyKey);
+    try {
+      const res = await fetch(
+        `/api/sub-accounts/${subAccountId}/business-profile/assist`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ field: key, label, currentValue }),
+        }
+      );
+      const data = await readJson<{ value?: string | null; message?: string; error?: string }>(res);
+      if (!res.ok) throw new Error(data.error ?? "AI assist failed.");
+      if (data.value === null || data.value === undefined) {
+        toast.info(data.message ?? `${label} is not in the approved Blueprint yet.`);
+        return;
+      }
+      apply(data.value);
+      toast.success(`${label} drafted from your Business Blueprint. Review before saving.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "AI assist failed.");
+    } finally {
+      setAssistingField(null);
+    }
+  }
+
+  const itemAssistButton = (busyKey: string, onClick: () => void) => (
+    <button
+      type="button"
+      disabled={assistingField === (busyKey)}
+      onClick={onClick}
+      className="flex items-center gap-1 text-[11px] font-medium text-pink-600 hover:text-pink-700 disabled:opacity-50"
+    >
+      {assistingField === (busyKey) ? (
+        <Loader2 className="h-3 w-3 animate-spin" />
+      ) : (
+        <Sparkles className="h-3 w-3" />
+      )}
+      AI assist
+    </button>
+  );
 
   const ai = (field: keyof BusinessProfileContent) => ({
     aiField: field,
@@ -1189,6 +1238,18 @@ export function BusinessProfileForm() {
             );
           })}
         </div>
+        <button
+          type="button"
+          onClick={() => set("brandVoice", "")}
+          aria-pressed={content.brandVoice === ""}
+          className={`mt-2 rounded-xl border px-3 py-2 text-left text-xs transition-colors ${
+            content.brandVoice === ""
+              ? "border-[#1b3d7a] bg-[#1b3d7a]/5 font-medium"
+              : "text-muted-foreground hover:border-foreground/30"
+          }`}
+        >
+          {content.brandVoice === "" ? "✓ " : ""}No voice chosen — clear this field
+        </button>
       </Section>
 
       {/* 5. Business rules */}
@@ -1564,6 +1625,11 @@ export function BusinessProfileForm() {
                 onChange={(e) => setObjection(i, "objection", e.target.value)}
                 placeholder="Objection — e.g. I want to wait for rates to drop."
               />
+              <div className="mb-1 flex justify-end">
+                {itemAssistButton(`objection-${i}`, () =>
+                  assistItem("objection", "Objection", o.objection, (v) => setObjection(i, "objection", v), `objection-${i}`)
+                )}
+              </div>
               <textarea
                 rows={2}
                 className={input}
@@ -1571,6 +1637,11 @@ export function BusinessProfileForm() {
                 onChange={(e) => setObjection(i, "response", e.target.value)}
                 placeholder="Approved response — e.g. Totally fair — here's what waiting could cost you in this market..."
               />
+              <div className="mt-1 flex justify-end">
+                {itemAssistButton(`objection-response-${i}`, () =>
+                  assistItem("objectionResponse", "Approved response", o.response, (v) => setObjection(i, "response", v), `objection-response-${i}`)
+                )}
+              </div>
             </div>
           ))}
           {content.objections.length < MAX_LIST_ITEMS ? (
@@ -1620,6 +1691,11 @@ export function BusinessProfileForm() {
                 onChange={(e) => setDocument(i, "label", e.target.value)}
                 placeholder="Label — e.g. Pre-listing checklist"
               />
+              <div className="mb-1 flex justify-end">
+                {itemAssistButton(`document-label-${i}`, () =>
+                  assistItem("documentLabel", "Label", d.label, (v) => setDocument(i, "label", v), `document-label-${i}`)
+                )}
+              </div>
               <input
                 className={input}
                 value={d.url}
@@ -1689,6 +1765,11 @@ export function BusinessProfileForm() {
                 onChange={(e) => setFaq(i, "q", e.target.value)}
                 placeholder="Question — e.g. Do you charge for a home valuation?"
               />
+              <div className="mb-1 flex justify-end">
+                {itemAssistButton(`faq-q-${i}`, () =>
+                  assistItem("faqQuestion", "Question", f.q, (v) => setFaq(i, "q", v), `faq-q-${i}`)
+                )}
+              </div>
               <textarea
                 rows={2}
                 className={input}
@@ -1696,6 +1777,11 @@ export function BusinessProfileForm() {
                 onChange={(e) => setFaq(i, "a", e.target.value)}
                 placeholder="Approved answer — e.g. No, my home valuations are always free and no-obligation."
               />
+              <div className="mt-1 flex justify-end">
+                {itemAssistButton(`faq-a-${i}`, () =>
+                  assistItem("faqAnswer", "Approved answer", f.a, (v) => setFaq(i, "a", v), `faq-a-${i}`)
+                )}
+              </div>
             </div>
           ))}
           {content.faqs.length < 30 ? (

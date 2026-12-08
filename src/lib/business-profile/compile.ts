@@ -117,7 +117,7 @@ export function compileBusinessProfilePrompt(
   ].filter(Boolean);
 
   const rules = [
-    line("Brand voice", labelForVoice(p.brandVoice)),
+    line("Brand voice", p.brandVoice ? labelForVoice(p.brandVoice) : ""),
     line("Business hours", p.businessHours),
     line("Lead response preference", p.responsePreference),
     line("Hand off to a human when", p.handoffRules),
