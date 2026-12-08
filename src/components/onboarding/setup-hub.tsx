@@ -57,6 +57,9 @@ export function SetupHub({
   }
 
   const next = method.nextStep;
+  // Prompt 76C §7: a step can be complete on its own tasks while an earlier
+  // step is still open. Name that on the page instead of leaving it unexplained.
+  const firstOpenIndex = method.steps.findIndex((s) => s.status !== "complete");
 
   return (
     <div className="space-y-6" data-testid="setup-hub">
@@ -96,6 +99,11 @@ export function SetupHub({
                 <p className="text-muted-foreground text-xs font-semibold">Step {i + 1}</p>
                 <h3 className="text-base font-semibold">{step.name}</h3>
                 <p className="text-muted-foreground text-sm">{step.summary}</p>
+                {step.status === "complete" && firstOpenIndex !== -1 && i > firstOpenIndex ? (
+                  <p className="text-muted-foreground mt-1 text-xs" data-testid={`setup-hub-ahead-${step.id}`}>
+                    Its own tasks are done, but Step {firstOpenIndex + 1} ({method.steps[firstOpenIndex].name}) is still open. Finish that step to keep the Method in order.
+                  </p>
+                ) : null}
               </div>
               <span className={cn("rounded-full px-2.5 py-1 text-xs font-semibold", STATUS_CLASS[step.status])}>
                 {STATUS_LABEL[step.status]}

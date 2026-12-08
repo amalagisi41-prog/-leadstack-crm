@@ -83,7 +83,14 @@ interface ConnectionCardData {
   actionHref?: string;
 }
 
-function ConnectionCard({ data }: { data: ConnectionCardData }) {
+/** ?tab= values (checklist links, Zack) → the card that should be shown (Prompt 76C §6). */
+const CONNECT_TAB_CARD: Record<string, string> = {
+  listings: "mls-feed",
+  social: "meta",
+  domain: "domain-hosting",
+};
+
+function ConnectionCard({ data, highlighted = false }: { data: ConnectionCardData; highlighted?: boolean }) {
   const disabled =
     data.status === "coming_soon" ||
     data.status === "not_configured" ||
@@ -106,7 +113,13 @@ function ConnectionCard({ data }: { data: ConnectionCardData }) {
           : "Not connected";
 
   return (
-    <div className="bg-card flex h-full flex-col rounded-2xl border p-5">
+    <div
+      id={`connect-card-${data.key}`}
+      className={cn(
+        "bg-card flex h-full flex-col rounded-2xl border p-5 transition-shadow",
+        highlighted && "ring-2 ring-[#1b3d7a] ring-offset-2"
+      )}
+    >
       <span
         className={cn(
           "flex h-10 w-10 shrink-0 items-center justify-center rounded-xl",
@@ -627,6 +640,29 @@ export function ConnectYourBusiness() {
     [filtered]
   );
 
+  // Prompt 76C §6: ?tab=listings|social|domain scrolls to and highlights the
+  // named card, opening the built-in features group when the card lives there.
+  const tabParam = searchParams.get("tab");
+  const hasSubAccount = Boolean(subAccount);
+  const [highlightKey, setHighlightKey] = useState<string | null>(null);
+  const [featuresOpen, setFeaturesOpen] = useState(false);
+  useEffect(() => {
+    const key = tabParam ? CONNECT_TAB_CARD[tabParam] : undefined;
+    if (!key || !hasSubAccount) return;
+    setSearch("");
+    setFeaturesOpen(true);
+    setHighlightKey(key);
+    const scroll = window.setTimeout(
+      () => document.getElementById(`connect-card-${key}`)?.scrollIntoView({ block: "center" }),
+      150
+    );
+    const clear = window.setTimeout(() => setHighlightKey(null), 3000);
+    return () => {
+      window.clearTimeout(scroll);
+      window.clearTimeout(clear);
+    };
+  }, [tabParam, hasSubAccount]);
+
   if (!subAccount) {
     return <div className="bg-muted/30 h-64 animate-pulse rounded-2xl" />;
   }
@@ -678,14 +714,18 @@ export function ConnectYourBusiness() {
             ) : (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                 {accountCards.map((card) => (
-                  <ConnectionCard key={card.key} data={card} />
+                  <ConnectionCard key={card.key} data={card} highlighted={highlightKey === card.key} />
                 ))}
               </div>
             )}
           </section>
 
           {featureCards.length > 0 && (
-            <details className="rounded-2xl border bg-card">
+            <details
+              className="rounded-2xl border bg-card"
+              open={featuresOpen}
+              onToggle={(event) => setFeaturesOpen(event.currentTarget.open)}
+            >
               <summary className="cursor-pointer list-none px-5 py-4 text-sm font-semibold">
                 Built-in features
                 <span className="ml-2 text-xs font-normal text-muted-foreground">
@@ -695,7 +735,7 @@ export function ConnectYourBusiness() {
               <div className="border-t p-5">
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
                   {featureCards.map((card) => (
-                    <ConnectionCard key={card.key} data={card} />
+                    <ConnectionCard key={card.key} data={card} highlighted={highlightKey === card.key} />
                   ))}
                 </div>
               </div>

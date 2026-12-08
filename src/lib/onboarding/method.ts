@@ -89,7 +89,7 @@ export const METHOD_STEPS: readonly MethodStepMeta[] = [
     summary: "Timely follow-up",
     tasks: [
       { id: "sms", label: "Text and call leads from the CRM", href: SUB_ACCOUNT_ROUTES.conversations },
-      { id: "lseo", label: "Start a local search campaign", href: SUB_ACCOUNT_ROUTES.marketingCampaigns },
+      { id: "lseo", label: "Review your local search plan", href: SUB_ACCOUNT_ROUTES.marketingCampaigns },
     ],
   },
   {
