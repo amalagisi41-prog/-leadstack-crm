@@ -776,7 +776,13 @@ export function BusinessProfileForm() {
     for (const [k, v] of Object.entries(importedProfile)) {
       if (typeof v === "string" && v.trim()) fromGoogle[k] = v.trim();
     }
-    setContent((c) => ({ ...c, ...fromGoogle, googleSource: fromGoogle } as BusinessProfileContent));
+    // Only the fields the user ticked arrive here; they stay unsaved until Save.
+    setContent((c) => ({
+      ...c,
+      ...fromGoogle,
+      googleSource: { ...(c.googleSource ?? {}), ...fromGoogle },
+      googleImportedAt: new Date().toISOString(),
+    } as BusinessProfileContent));
     toast.success(
       "Pulled from your Google profile. Review the labelled fields, then save."
     );
@@ -989,7 +995,7 @@ export function BusinessProfileForm() {
       </Section>
 
       {/* Google OAuth Import */}
-      <GoogleOAuthImport onProfileImported={handleGoogleProfileImported} refreshLabel={content.googleImportedAt || content.googleSource ? "Refresh from Google" : undefined} />
+      <GoogleOAuthImport onProfileImported={handleGoogleProfileImported} currentProfile={content} refreshLabel={content.googleImportedAt || content.googleSource ? "Refresh from Google" : undefined} />
 
       {/* 1. Agent profile */}
       <Section title="1. About you" desc="Who you are and how leads reach you.">
