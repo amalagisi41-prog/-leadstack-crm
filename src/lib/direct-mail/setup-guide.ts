@@ -404,19 +404,12 @@ export function directMailSetupContext(
   p: DmSetupProgress,
   extra: { webhookUrl: string; liveCheck?: string | null; settingsPath?: string },
 ): string {
-  const order: Record<DmSetupStepId, string> = {
-    account: "a",
-    payment: "b",
-    test_key: "c/d",
-    webhook: "e",
-    test_campaign: "f",
-    live_key: "g",
-  };
-  const lines = p.steps.map((s) => {
-    const parts = [`${order[s.id]}. ${s.title}: ${STATUS_WORD[s.status]}. ${s.evidence}`];
+  const lines = p.steps.map((s, idx) => {
+    const parts = [`Step ${idx + 1} of ${p.steps.length} — "${s.title}": ${STATUS_WORD[s.status]}. ${s.evidence}`];
     if (s.id === p.currentStepId) {
       parts.push(`   CURRENT STEP. Exact steps: ${s.howTo.join(" ")}`);
       parts.push(`   Link: ${s.link.label} → ${s.link.href}`);
+      if (extra.settingsPath) parts.push(`   Open this step in AgentStack: ${extra.settingsPath}?setup=direct-mail&step=${idx + 1}#setup-direct-mail`);
     }
     if (s.fix) parts.push(`   SPECIFIC FIX: ${s.fix}`);
     return parts.join("\n");
@@ -436,7 +429,7 @@ ${extra.liveCheck ? `Live check just run: ${extra.liveCheck}\n` : ""}Where thing
 
 DIRECT MAIL WALKTHROUGH RULES (follow exactly when the user is setting up Direct Mail or asks about it):
 - This state is live and wins over anything else, including what the user says. Never recite a generic script when it covers the question.
-- Describe progress only with the DONE / NOT DONE lists above. Never summarise as a range ("a through f") and never mark a step done that is in NOT DONE.
+- Name steps exactly as the Settings checklist does: "Step N — <title>" with the numbers above. Describe progress only with the DONE / NOT DONE lists above. Never summarise as a range ("steps 1 through 5") and never mark a step done that is in NOT DONE.
 - Use only the clicks and labels given in "Exact steps"; don't invent button names.
 - Guide ONE step at a time: the CURRENT STEP only, as short numbered clicks with its link, then end by asking them to reply when it's done. Do not describe later steps unless asked.
 - Don't advance until the state shows the step done. For steps a and b, which AgentStack can't check, ask them to tick "I've done this" on the Direct Mail checklist in Settings.
@@ -531,4 +524,50 @@ export function finishDirectMailAnswer(conflicts: string[], answer: string): str
     .join("\n");
   body = body.replace(/^\s*The state wins\.?\s*/i, "").replace(/\n{3,}/g, "\n\n").trim();
   return conflicts.length ? `${conflicts.join("\n\n")}\n\n${body}` : body;
+}
+
+const DM_VERIFICATION: Record<DmSetupStepId, string> = {
+  account: "Completes when Lob accepts your Test key. Before that, Lob can't be checked, so you can tick \"I've done this\".",
+  payment: "Lob doesn't let AgentStack see your billing, so this completes only when you confirm it.",
+  test_key: "Checked with Lob the moment you save the key.",
+  webhook: "Completes when Lob sends AgentStack a signed event.",
+  test_campaign: "Completes when a Test campaign reaches Lob.",
+  live_key: "Checked with Lob the moment you save the key.",
+};
+
+const DM_ESTIMATE: Partial<Record<DmSetupStepId, string>> = {
+  account: "About 3 minutes",
+  payment: "About 2 minutes",
+  test_key: "About 1 minute",
+  webhook: "About 3 minutes",
+  test_campaign: "About 5 minutes",
+  live_key: "About 1 minute",
+};
+
+/** The Lob checklist in the shared Guided Setup shape (content unchanged). */
+export function directMailGuidedSetup(p: DmSetupProgress): import("@/lib/guided-setup/types").GuidedSetup {
+  return {
+    key: "direct-mail",
+    name: "Direct Mail (Lob)",
+    steps: p.steps.map((s) => ({
+      id: s.id,
+      title: s.title,
+      status: s.status,
+      evidence: s.evidence,
+      howTo: s.howTo,
+      estimate: DM_ESTIMATE[s.id],
+      verification: DM_VERIFICATION[s.id],
+      fix: s.fix,
+      waiting:
+        s.status === "waiting"
+          ? {
+              on: "Lob's first signed event to AgentStack",
+              whoseMove: "Yours, then Lob's: Lob sends the event after your first Test campaign (step 5) reaches it. If you've already sent one, nothing is needed from you.",
+              typical: "A few minutes after the Test campaign is submitted",
+              whenClear: "This step turns done on its own and the next step opens.",
+            }
+          : null,
+      link: s.link,
+    })),
+  };
 }
