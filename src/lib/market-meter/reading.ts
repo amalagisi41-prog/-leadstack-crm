@@ -91,7 +91,7 @@ export function resolveMeterView(
   return {
     state: "not-enough-data",
     geography: town,
-    reason: `Fewer than ${SAMPLE_FLOOR} closed sales in the trailing 90 days, or no MLS figures entered yet.`,
+    reason: `No reading yet for this market (a manual reading needs at least ${SAMPLE_FLOOR} closed sales in 90 days).`,
   };
 }
 
@@ -123,7 +123,7 @@ export function meterAnswer(v: MeterView): string {
     `- Sale-to-list price ratio: ${pct}% (trailing 90 days, ${v.inputs.closedSales90d} closings)`,
     `- Median days on market: ${v.inputs.medianDaysOnMarket}`,
     "",
-    `Source: ${v.source}, ${monthLabel(v.month)}.${v.stale ? " This reading is more than two months old." : ""}`,
+    `Source: ${v.source} (manually entered), ${monthLabel(v.month)}.${v.stale ? " This reading is more than two months old." : ""}`,
   ].join("\n");
 }
 

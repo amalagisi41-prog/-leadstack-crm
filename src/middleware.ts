@@ -48,6 +48,7 @@ const PUBLIC_PATHS = [
   "/api/onboarding/lifecycle/step",
   "/api/checkout",
   "/api/cron/gitpage-heartbeat",
+  "/api/cron/market-meter-refresh",
   // Daily sweep for the public API's TTL'd collections (apiRequestLogs,
   // apiIdempotency, webhookEvents). Replaces native Firestore TTL so the
   // buyer doesn't need to click into the Firebase console — QStash is

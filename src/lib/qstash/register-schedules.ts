@@ -103,6 +103,13 @@ const SCHEDULES: ScheduleSpec[] = [
     description:
       "Weekly re-sync of every sub-account's connected public listings page into the Listings inventory, Mondays at 05:00 UTC.",
   },
+  {
+    scheduleId: "agentstack-market-meter-refresh",
+    path: "/api/cron/market-meter-refresh",
+    cron: "0 7 3 * *",
+    description:
+      "Monthly (3rd, 07:00 UTC) recompute of every workspace's Market Meter from the licensed RentCast feed for its chosen geography.",
+  },
 ];
 
 const MARKER_PATH = "system/scheduleRegistration";

@@ -11,6 +11,9 @@ import {
 import { productGuideFor } from "@/lib/assistant/product-guide";
 import { enforceCleanRewrites, fairHousingContext } from "@/lib/assistant/fair-housing-screen";
 import { loadWorkspaceMeter } from "@/lib/market-meter/store";
+import { loadFeed } from "@/lib/market-meter/feed-store";
+import { feedAnswer } from "@/lib/market-meter/feed";
+import { areaLabel } from "@/lib/market-meter/area";
 import { primaryTownFromServiceArea } from "@/lib/market-meter/geography";
 import { asksAboutMarketConditions, meterAnswer, meterCoversQuestion } from "@/lib/market-meter/reading";
 import { directMailVendorRoleAnswer } from "@/lib/assistant/direct-mail-vendor-answer";
@@ -310,7 +313,14 @@ export async function POST(request: Request) {
       const workspaceTown = primaryTownFromServiceArea(
         snap.exists ? ((snap.data() as Partial<BusinessProfileContent>).serviceAreas ?? "") : "",
       )?.name;
-      if (meterCoversQuestion(meter, geographyFromQuestion(question), workspaceTown)) {
+      const feed = await loadFeed(subAccountId).catch(() => null);
+      const named = geographyFromQuestion(question);
+      const feedCovers = feed && (!named || [areaLabel(feed.chosen), feed.usedLabel, workspaceTown].some((l) => l && l.toLowerCase().includes(named.toLowerCase().replace(/,?\s*(ct|connecticut)$/i, "").trim())));
+      const manualWins = meter.state === "reading" && (!feed || meter.month >= feed.month);
+      if (feed && feedCovers && !manualWins) {
+        return NextResponse.json({ answer: feedAnswer(feed), action: null, links: [], marketMeterFeed: feed });
+      }
+      if (meterCoversQuestion(meter, named, workspaceTown)) {
         if (meter.state === "reading") {
           return NextResponse.json({ answer: meterAnswer(meter), action: null, links: [], marketMeter: meter });
         }

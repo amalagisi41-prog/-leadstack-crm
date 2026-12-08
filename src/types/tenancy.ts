@@ -236,6 +236,9 @@ export interface SubAccountDoc {
    * ledger, the suppression list, and the Lob connection are preserved.
    */
   directMailEnabledByAgency?: boolean;
+  /** Market Meter geography chosen by the workspace owner (Prompt 67 Part C).
+   *  Unset = default from the service area. See lib/market-meter/area.ts. */
+  marketMeterArea?: { level: "zip" | "county" | "state" | "national"; code: string } | null;
   /** PUBLIC half of the workspace's Lob connection. Keys + webhook secrets
    *  live in `subAccounts/{id}/secrets/lob`. */
   directMailConfig?: import("./direct-mail").DirectMailConfig | null;
