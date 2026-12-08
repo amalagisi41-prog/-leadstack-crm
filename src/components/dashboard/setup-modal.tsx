@@ -433,6 +433,23 @@ export function SetupModal({
   // step 1 for a returning admin who already finished earlier steps.
   const firstOpenStep = STEP_ORDER.find((id) => states[id] === "active") ?? null;
 
+  // Prompt 76C §6: #setup-step-<id> links scroll to and highlight the named
+  // step card instead of leaving the user at the top of the wizard.
+  useEffect(() => {
+    if (profileLoading) return;
+    const id = window.location.hash.replace("#", "");
+    if (!id.startsWith("setup-step-")) return;
+    const el = document.getElementById(id);
+    if (!el) return;
+    const scroll = window.setTimeout(() => el.scrollIntoView({ block: "start" }), 100);
+    el.classList.add("ring-2", "ring-[#1b3d7a]");
+    const clear = window.setTimeout(() => el.classList.remove("ring-2", "ring-[#1b3d7a]"), 3000);
+    return () => {
+      window.clearTimeout(scroll);
+      window.clearTimeout(clear);
+    };
+  }, [profileLoading]);
+
   if (profileLoading) {
     return (
       <div className="text-muted-foreground flex h-64 items-center justify-center">

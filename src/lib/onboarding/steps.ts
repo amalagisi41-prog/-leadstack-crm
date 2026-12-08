@@ -88,7 +88,7 @@ export const ONBOARDING_STEPS: readonly OnboardingStepMeta[] = [
   },
   {
     id: "lseo",
-    title: "Build a compliant local search campaign",
+    title: "Review your local search plan",
     description:
       "Upload a listing or connect IDX, then get guided local SERP recommendations and review-ready campaign drafts across your channels. Nothing publishes without your approval.",
     cta: "Open Campaign Launch Assist",
