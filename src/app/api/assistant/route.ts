@@ -10,12 +10,10 @@ import {
 } from "@/lib/comms/ai/openrouter";
 import { productGuideFor } from "@/lib/assistant/product-guide";
 import { enforceCleanRewrites, fairHousingContext } from "@/lib/assistant/fair-housing-screen";
-import { loadWorkspaceMeter } from "@/lib/market-meter/store";
-import { loadFeed } from "@/lib/market-meter/feed-store";
-import { feedAnswer } from "@/lib/market-meter/feed";
+import { loadArea, loadFeed, loadManual, loadRefreshLog } from "@/lib/market-meter/feed-store";
+import { resolveWorkspaceView, workspaceMeterAnswer } from "@/lib/market-meter/workspace-view";
 import { areaLabel } from "@/lib/market-meter/area";
-import { primaryTownFromServiceArea } from "@/lib/market-meter/geography";
-import { asksAboutMarketConditions, meterAnswer, meterCoversQuestion } from "@/lib/market-meter/reading";
+import { asksAboutMarketConditions } from "@/lib/market-meter/reading";
 import { directMailVendorRoleAnswer } from "@/lib/assistant/direct-mail-vendor-answer";
 import { metaAppConfigured } from "@/lib/comms/meta";
 import { checkAdviceBoundaries } from "@/lib/assistant/advice-boundaries";
@@ -308,24 +306,26 @@ export async function POST(request: Request) {
     // Workspace state above always wins; web sources are data, cited, dated.
     // Market Meter: "how's the market" for the workspace's own market is
     // answered from the stored reading, word for word, never re-researched.
+    // Market Meter (Prompt 68): the workspace's market question is answered
+    // from the stored meter state for the SET geography, word for word —
+    // never from another town's web figures. A question naming a different
+    // place falls through to web research, framed as that place.
     if (asksAboutMarketConditions(question)) {
-      const meter = await loadWorkspaceMeter(subAccountId);
-      const workspaceTown = primaryTownFromServiceArea(
-        snap.exists ? ((snap.data() as Partial<BusinessProfileContent>).serviceAreas ?? "") : "",
-      )?.name;
-      const feed = await loadFeed(subAccountId).catch(() => null);
+      const [mArea, mFeed, mManual, mLog] = await Promise.all([
+        loadArea(subAccountId).catch(() => null),
+        loadFeed(subAccountId).catch(() => null),
+        loadManual(subAccountId).catch(() => null),
+        loadRefreshLog(subAccountId).catch(() => null),
+      ]);
+      const label = mArea ? areaLabel(mArea) : null;
       const named = geographyFromQuestion(question);
-      const feedCovers = feed && (!named || [areaLabel(feed.chosen), feed.usedLabel, workspaceTown].some((l) => l && l.toLowerCase().includes(named.toLowerCase().replace(/,?\s*(ct|connecticut)$/i, "").trim())));
-      const manualWins = meter.state === "reading" && (!feed || meter.month >= feed.month);
-      if (feed && feedCovers && !manualWins) {
-        return NextResponse.json({ answer: feedAnswer(feed), action: null, links: [], marketMeterFeed: feed });
+      const norm = (x: string) => x.toLowerCase().replace(/,?\s*(ct|connecticut)$/i, "").replace(/^zip\s+/, "").replace(/\s+county$/, "").trim();
+      const aboutSetMarket = !named || (label !== null && (norm(label).includes(norm(named)) || norm(named).includes(norm(label))));
+      if (aboutSetMarket) {
+        const view = resolveWorkspaceView(label, mFeed, mManual, mLog?.ok === false && mLog.areaLabel === label ? mLog.reason : null);
+        return NextResponse.json({ answer: workspaceMeterAnswer(view), action: null, links: [], marketMeterView: view });
       }
-      if (meterCoversQuestion(meter, named, workspaceTown)) {
-        if (meter.state === "reading") {
-          return NextResponse.json({ answer: meterAnswer(meter), action: null, links: [], marketMeter: meter });
-        }
-        context += `\n\nMARKET METER: ${meterAnswer(meter)} Say so in one sentence, then answer from WEB SOURCES under the web research rules.`;
-      }
+      context += `\n\nMARKET METER NOTE: This workspace's Market Meter is set to ${label ?? "no market"}. The user asked about ${named}, a different place. If you use web figures, say plainly they are for ${named}, not the workspace's market.`;
     }
     if (needsWebResearch(question) || asksAboutMarketConditions(question)) {
       const serviceAreas = snap.exists

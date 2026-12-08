@@ -131,14 +131,9 @@ export function MarketMeterFeedBody({ feed }: { feed: import("@/lib/market-meter
         />
       </dl>
       <p className="text-xs text-muted-foreground">
-        {feed.usedLabel}
-        {feed.rolledUp ? ` (too few listings in ${areaLabelOf(feed.chosen)} on its own)` : ""} ·{" "}
+        {feed.rolledUp ? `${feed.chosenLabel ?? "Your market"} — reading from ${feed.usedLabel}` : feed.usedLabel} ·{" "}
         {feed.totalListings.toLocaleString("en-US")} active listings · as of {asOf} · RentCast
       </p>
     </div>
   );
-}
-
-function areaLabelOf(a: import("@/lib/market-meter/area").MarketArea): string {
-  return a.level === "zip" ? `ZIP ${a.code}` : a.level === "national" ? "the United States" : "your area";
 }
