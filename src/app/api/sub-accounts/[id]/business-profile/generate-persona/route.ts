@@ -6,6 +6,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { aiIsConfigured, callAi } from "@/lib/comms/ai/openrouter";
 import { upsertAgentProfile } from "@/lib/comms/ai/agent";
 import { compileBusinessProfilePrompt } from "@/lib/business-profile/compile";
+import { TEMPLATE_FIELD_LABELS, templateFields, withoutTemplates } from "@/lib/business-profile/templates";
 import type { BusinessProfileContent } from "@/types/business-profile";
 import type { SubAccountDoc } from "@/types";
 import { recordAiUsage } from "@/lib/comms/ai/usage";
@@ -53,7 +54,23 @@ export async function POST(
       { status: 400 },
     );
   }
-  const profile = bizSnap.data() as BusinessProfileContent;
+  const raw = bizSnap.data() as BusinessProfileContent;
+  // Prompt 70 B5: only real (non-template) fields feed the persona.
+  const starter = templateFields(raw);
+  const profile = withoutTemplates(raw);
+  const REQUIRED: Array<[keyof BusinessProfileContent, string]> = [
+    ["agentName", "Agent name"],
+    ["brokerage", "Brokerage"],
+    ["serviceAreas", "Service areas"],
+  ];
+  const missing = REQUIRED.filter(([k]) => !String(profile[k] ?? "").trim()).map(([k, label]) => (starter.includes(k) ? `${label} (still the example text)` : label));
+  if (!String(profile.phone ?? "").trim() && !String(profile.email ?? "").trim()) missing.push("A phone or email");
+  if (missing.length) {
+    return NextResponse.json(
+      { error: `Before I write your AI assistant, add these in your Business Blueprint: ${missing.join(", ")}.`, missing },
+      { status: 400 },
+    );
+  }
   const compiled = compileBusinessProfilePrompt(profile);
   if (!compiled) {
     return NextResponse.json(
@@ -91,8 +108,13 @@ export async function POST(
       });
     }
 
+    const usedFields = (Object.keys(TEMPLATE_FIELD_LABELS) as (keyof BusinessProfileContent)[])
+      .filter((k) => String(profile[k] ?? "").trim())
+      .map((k) => TEMPLATE_FIELD_LABELS[k]!);
     return NextResponse.json({
       ok: true,
+      usedFields,
+      skippedStarterFields: starter.map((k) => TEMPLATE_FIELD_LABELS[k] ?? k),
       persona,
       applied: !!body.apply,
       model: completion.model,

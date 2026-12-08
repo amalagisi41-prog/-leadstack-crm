@@ -70,6 +70,7 @@ export async function loadTabs(subAccountId: string): Promise<WorkspaceTabs> {
   let zipSource: string | null = null;
   const candidates: Array<[string | null | undefined, string]> = [
     [d.marketMeterZip, "Workspace Settings → Market Meter"],
+    [((profile.data() as Partial<BusinessProfileContent> | undefined)?.officeZip ?? "") as string, "Business Blueprint office address"],
     [siteZip, "website business address"],
     [d.a2pRegistration?.zip, "texting registration address"],
     [d.directMailConfig?.sender?.zip, "Direct Mail return address"],

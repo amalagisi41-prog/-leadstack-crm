@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { BusinessProfileContent } from "@/types/business-profile";
+import { withoutTemplates } from "@/lib/business-profile/templates";
 
 export function SubAccountContactSection() {
   const { subAccount, subAccountId, isAdmin } = useSubAccount();
@@ -22,45 +23,55 @@ export function SubAccountContactSection() {
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [saving, setSaving] = useState(false);
-  const [copyingFromBlueprint, setCopyingFromBlueprint] = useState(false);
+  const [bp, setBp] = useState<{ name: string; email: string; phone: string } | null>(null);
+  const stored = {
+    name: realValueOrEmpty(subAccount?.accountContact?.name),
+    email: realValueOrEmpty(subAccount?.accountContact?.email),
+    phone: realValueOrEmpty(subAccount?.accountContact?.phone),
+  };
+  const hasStored = Boolean(stored.name || stored.email || stored.phone);
+
+  // Live inheritance (Prompt 70 B3): with nothing saved here, the contact
+  // IS the Blueprint's. Saving different values marks it "edited here".
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/sub-accounts/${subAccountId}/business-profile`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { profile?: Partial<BusinessProfileContent> } | null) => {
+        if (cancelled || !d?.profile) return;
+        const p = withoutTemplates(d.profile);
+        setBp({ name: (p.agentName ?? "").trim(), email: (p.email ?? "").trim(), phone: (p.phone ?? "").trim() });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [subAccountId]);
 
   useEffect(() => {
-    // An example value that was ever stored reads as empty — never as data.
-    setName(realValueOrEmpty(subAccount?.accountContact?.name));
-    setEmail(realValueOrEmpty(subAccount?.accountContact?.email));
-    setPhone(realValueOrEmpty(subAccount?.accountContact?.phone));
-  }, [subAccount]);
+    const src = hasStored ? stored : bp ?? stored;
+    setName(src.name);
+    setEmail(src.email);
+    setPhone(src.phone);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subAccount, bp]);
 
   if (!isAdmin) return null;
 
-  // One-time copy, not a live sync — the Blueprint's agent identity and
-  // this "who to reach at this client" contact are legitimately different
-  // things for a multi-agent brokerage sub-account, but for the common
-  // single-operator case they're the same person typed twice. This just
-  // saves the retype; it never overwrites without the operator clicking.
-  async function copyFromBlueprint() {
-    setCopyingFromBlueprint(true);
-    try {
-      const res = await fetch(`/api/sub-accounts/${subAccountId}/business-profile`);
-      if (!res.ok) throw new Error("request failed");
-      const data = (await res.json()) as { profile?: Partial<BusinessProfileContent> };
-      const profile = data.profile ?? {};
-      const blueprintName = profile.agentName?.trim() ?? "";
-      const blueprintEmail = profile.email?.trim() ?? "";
-      const blueprintPhone = profile.phone?.trim() ?? "";
-      if (!blueprintName && !blueprintEmail && !blueprintPhone) {
-        toast.info("Your Business Blueprint doesn't have contact info yet.");
-        return;
-      }
-      setName(blueprintName);
-      setEmail(blueprintEmail);
-      setPhone(blueprintPhone);
-      toast.success("Copied from your Business Blueprint — review and save.");
-    } catch {
-      toast.error("Couldn't load your Business Blueprint.");
-    } finally {
-      setCopyingFromBlueprint(false);
-    }
+  const inherited = !hasStored && Boolean(bp && (bp.name || bp.email || bp.phone));
+  const edited = hasStored && bp !== null && (stored.name !== bp.name || stored.email !== bp.email || stored.phone !== bp.phone);
+
+  async function resetToBlueprint() {
+    if (!bp) return;
+    setName(bp.name);
+    setEmail(bp.email);
+    setPhone(bp.phone);
+    await fetch(`/api/agency/sub-accounts/${subAccountId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ accountContact: null }),
+    });
+    toast.success("Using your Business Blueprint contact again.");
   }
 
   async function handleSave(e: FormEvent) {
@@ -103,17 +114,16 @@ export function SubAccountContactSection() {
             </p>
           </div>
         </div>
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          className="shrink-0 text-xs"
-          onClick={copyFromBlueprint}
-          disabled={copyingFromBlueprint}
-        >
-          <Wand2 className="mr-1 h-3.5 w-3.5" />
-          {copyingFromBlueprint ? "Copying…" : "Copy from Blueprint"}
-        </Button>
+        {inherited ? (
+          <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground" data-testid="contact-inherited">From your Business Blueprint</span>
+        ) : edited ? (
+          <span className="flex shrink-0 items-center gap-2 text-[11px] text-muted-foreground" data-testid="contact-edited">
+            Edited here
+            <Button type="button" variant="ghost" size="sm" className="h-7 text-xs" onClick={() => void resetToBlueprint()}>
+              <Wand2 className="mr-1 h-3.5 w-3.5" /> Use Blueprint values
+            </Button>
+          </span>
+        ) : null}
       </div>
 
       <form onSubmit={handleSave} className="space-y-4">

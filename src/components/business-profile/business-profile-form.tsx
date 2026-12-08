@@ -1,5 +1,6 @@
 "use client";
 
+import { TEMPLATE_FIELD_LABELS, templateFields, withoutTemplates } from "@/lib/business-profile/templates";
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -643,10 +644,11 @@ export function BusinessProfileForm() {
           body: JSON.stringify({ apply: true }),
         }
       );
-      const data = await readJson<{ ok?: boolean }>(res);
+      const data = await readJson<{ ok?: boolean; usedFields?: string[]; skippedStarterFields?: string[] }>(res);
       if (!res.ok) throw new Error(data.error ?? "Couldn't generate.");
       toast.success(
-        "AI persona generated and applied. Your assistants are ready."
+        `AI persona generated and applied. Written from: ${(data.usedFields ?? []).join(", ") || "your Blueprint"}.` +
+          (data.skippedStarterFields?.length ? ` Skipped example text in: ${data.skippedStarterFields.join(", ")}.` : "")
       );
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Couldn't generate.");
@@ -655,14 +657,17 @@ export function BusinessProfileForm() {
     }
   }
 
+  // Starter/example text counts as empty everywhere (Prompt 70 B4).
+  const starterFields = templateFields(content);
+  const real = withoutTemplates(content);
   const completionNextSteps = [
-    !content.agentName.trim() ? "Add your name" : null,
-    !content.brokerage.trim() ? "Add your brokerage" : null,
-    !(content.phone.trim() || content.email.trim()) ? "Add a phone or email" : null,
-    !content.serviceAreas.trim() ? "Add your service areas" : null,
-    content.services.length === 0 ? "Choose at least one service" : null,
-    !(content.bio.trim() || content.priceRanges.trim()) ? "Add a short bio or price range" : null,
-    !content.website.trim() ? "Add your website" : null,
+    !real.agentName.trim() ? "Add your name" : null,
+    !real.brokerage.trim() ? "Add your brokerage" : null,
+    !(real.phone.trim() || real.email.trim()) ? "Add a phone or email" : null,
+    !real.serviceAreas.trim() ? "Add your service areas" : null,
+    real.services.length === 0 ? "Choose at least one service" : null,
+    !(real.bio.trim() || real.priceRanges.trim()) ? "Add a short bio or price range" : null,
+    !real.website.trim() ? "Add your website" : null,
   ].filter((step): step is string => Boolean(step));
 
   function handleGoogleProfileImported(
@@ -753,6 +758,14 @@ export function BusinessProfileForm() {
         <section className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 text-sm text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/20 dark:text-emerald-200">
           <div className="flex items-center gap-2 font-semibold"><Check className="h-4 w-4" /> Blueprint launch essentials are complete.</div>
           <p className="mt-1 text-xs">Review your profile, then save it. Zack remains available from the header whenever you want help.</p>
+        </section>
+      )}
+
+      {starterFields.length > 0 && (
+        <section className="rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-100" data-testid="starter-content">
+          <p className="font-semibold">Starter content — still the example text</p>
+          <p className="mt-1 text-xs">These fields hold our example wording, not your details. They count as empty and AgentStack&apos;s AI ignores them until you replace them:</p>
+          <p className="mt-2 text-xs font-medium">{starterFields.map((k) => TEMPLATE_FIELD_LABELS[k] ?? k).join(" · ")}</p>
         </section>
       )}
 
@@ -925,6 +938,16 @@ export function BusinessProfileForm() {
               onChange={(e) => set("licenseNumber", e.target.value)}
               placeholder="1234567"
             />
+          </Field>
+          <Field label="Office street address">
+            <input className={input} value={content.officeStreet} onChange={(e) => set("officeStreet", e.target.value)} placeholder="Street and suite" />
+          </Field>
+          <Field label="Office city, state and ZIP">
+            <div className="flex gap-2">
+              <input className={input} value={content.officeCity} onChange={(e) => set("officeCity", e.target.value)} placeholder="City" />
+              <input className={`${input} w-20`} value={content.officeState} maxLength={2} onChange={(e) => set("officeState", e.target.value.toUpperCase())} placeholder="ST" />
+              <input className={`${input} w-24`} value={content.officeZip} inputMode="numeric" maxLength={10} onChange={(e) => set("officeZip", e.target.value)} placeholder="ZIP" />
+            </div>
           </Field>
           <Field label="Phone" {...ai("phone")}>
             <input

@@ -97,6 +97,11 @@ export interface BusinessProfileContent {
   email: string;
   website: string;
   languages: string; // e.g. "English, Spanish"
+  /** The ONE business address (Prompt 70 B3): feeds A2P, Market Meter ZIP. */
+  officeStreet: string;
+  officeCity: string;
+  officeState: string;
+  officeZip: string;
 
   // 1b. Brand DNA — the identity every AI surface, website, and marketing
   // asset should carry. Kept short by design (compiled near the top of the
@@ -145,7 +150,7 @@ export interface BusinessProfileContent {
   buyerProcess: string; // narrative: what happens after a buyer inquires
   sellerProcess: string; // narrative: what happens after a seller inquires
   listingCopyStyle: string; // short style guide for AI-written listing descriptions
-  scripts: string; // dashboard-only reference; NOT compiled into the AI prompt
+  scripts: string; // approved scripts; compiled into the AI profile (Prompt 70 B2)
 
   // 11. Objection handling — approved responses the AI may use directly
   objections: BusinessObjection[];
@@ -181,6 +186,10 @@ export const EMPTY_BUSINESS_PROFILE: BusinessProfileContent = {
   email: "",
   website: "",
   languages: "",
+  officeStreet: "",
+  officeCity: "",
+  officeState: "",
+  officeZip: "",
   clientExperience: "",
   idealClientProfile: "",
   clientPromise: "",

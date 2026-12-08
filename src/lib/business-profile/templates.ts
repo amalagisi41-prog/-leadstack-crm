@@ -1,0 +1,63 @@
+import type { BusinessProfileContent } from "@/types/business-profile";
+
+/**
+ * Starter / template values (Prompt 70 B4). These are the Blueprint's own
+ * example placeholders; when one is saved as if it were real it is treated
+ * as EMPTY everywhere — completeness, the compiled profile, Zack, and AI
+ * generation — and the Blueprint lists it under "Starter content".
+ * Matching is case-insensitive on the trimmed value; `startsWith` entries
+ * catch placeholders that end in "…".
+ */
+export const TEMPLATE_VALUES: Partial<Record<keyof BusinessProfileContent, { exact?: string[]; startsWith?: string[] }>> = {
+  agentName: { exact: ["Jane Agent"] },
+  title: { exact: ["Realtor®, Broker Associate"] },
+  brokerage: { exact: ["Keller Williams Metro"] },
+  licenseStates: { exact: ["NJ, NY"] },
+  licenseNumber: { exact: ["1234567"] },
+  phone: { exact: ["(555) 123-4567"] },
+  email: { exact: ["jane@brokerage.com", "name@example.com"] },
+  website: { exact: ["https://janesells.com"] },
+  languages: { exact: ["English, Spanish"] },
+  serviceAreas: { exact: ["Maplewood, South Orange, Millburn, Montclair"] },
+  priceRanges: { exact: ["$400k–$1.2M"] },
+  specialties: { exact: ["Historic homes, first-time buyers"] },
+  businessHours: { exact: ["Mon–Fri 9–6, Sat by appointment"] },
+  responsePreference: { exact: ["Text first, then call within an hour"] },
+  googleBusinessProfileUrl: { exact: ["https://g.page/your-business"] },
+  brokerageDisclosure: { exact: ["Jane Agent, Keller Williams — Lic# 1234567"], startsWith: ["Jane Agent, Keller Williams"] },
+  bio: { startsWith: ["11 years serving Essex County"] },
+  vendors: { exact: ["Lender: Sam at Rate Inc. · Inspector: Ace Home Inspections"], startsWith: ["Lender: Sam at Rate Inc", "Sam at Rate Inc"] },
+  testimonials: { startsWith: ["“Jane sold our home in 6 days over asking.”", "\"Jane sold our home in 6 days over asking.\"", "Jane sold our home in 6 days over asking"] },
+  scripts: { startsWith: ["Cold-call opener: Hi, this is Jane with Keller Williams", "Hi, this is Jane with Keller Williams"] },
+  logoUrl: { startsWith: ["https://yourcdn.com/"] },
+};
+
+export const TEMPLATE_FIELD_LABELS: Partial<Record<keyof BusinessProfileContent, string>> = {
+  agentName: "Agent name", title: "Professional title", brokerage: "Brokerage", licenseStates: "Licensed states",
+  licenseNumber: "License number", phone: "Phone", email: "Email", website: "Website", languages: "Languages",
+  serviceAreas: "Service areas", priceRanges: "Price ranges", specialties: "Specialties", businessHours: "Business hours",
+  responsePreference: "Lead response preference", googleBusinessProfileUrl: "Google Business Profile link",
+  brokerageDisclosure: "Brokerage disclosure", bio: "Bio", vendors: "Preferred vendors", testimonials: "Testimonials",
+  scripts: "Scripts", logoUrl: "Logo",
+};
+
+export function isTemplateValue(key: keyof BusinessProfileContent, value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  const v = value.trim().toLowerCase();
+  if (!v) return false;
+  const t = TEMPLATE_VALUES[key];
+  if (!t) return false;
+  return Boolean(t.exact?.some((e) => e.toLowerCase() === v) || t.startsWith?.some((p) => v.startsWith(p.toLowerCase())));
+}
+
+/** Fields still holding a starter value. */
+export function templateFields(p: Partial<BusinessProfileContent>): (keyof BusinessProfileContent)[] {
+  return (Object.keys(TEMPLATE_VALUES) as (keyof BusinessProfileContent)[]).filter((k) => isTemplateValue(k, p[k]));
+}
+
+/** The profile with every starter value blanked — what everything downstream reads. */
+export function withoutTemplates<T extends Partial<BusinessProfileContent>>(p: T): T {
+  const next = { ...p };
+  for (const k of templateFields(p)) (next as Record<string, unknown>)[k] = "";
+  return next;
+}

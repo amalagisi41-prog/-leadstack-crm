@@ -25,6 +25,7 @@ import {
   parseAssistantResponse,
 } from "@/lib/assistant/response";
 import { compileBusinessProfilePrompt } from "@/lib/business-profile/compile";
+import { blueprintRecall } from "@/lib/business-profile/recall";
 import {
   EMPTY_BUSINESS_PROFILE,
   type BusinessProfileContent,
@@ -261,6 +262,7 @@ export async function POST(request: Request) {
   let dmLinks: { label: string; href: string }[] = [];
   let dmActive = false;
   let gateWorkspace: Record<string, unknown> | undefined;
+  let recallProfile: Partial<BusinessProfileContent> | null = null;
   let gateOwner = false;
   const subAccountId =
     typeof body.subAccountId === "string" && body.subAccountId.trim()
@@ -287,6 +289,7 @@ export async function POST(request: Request) {
         ...EMPTY_BUSINESS_PROFILE,
         ...(snap.data() as Partial<BusinessProfileContent>),
       };
+      recallProfile = profile;
       context =
         compileBusinessProfilePrompt(profile) ?? profileContext(profile);
     }
@@ -431,7 +434,11 @@ export async function POST(request: Request) {
 
   // Recall comes from the store verbatim, never a paraphrase that could invent.
   if (subAccountId && asksForRecall(question)) {
-    return NextResponse.json({ answer: recallAnswer(memory), action: null, links: [] });
+    // Blueprint first (the business record), then Zack's own saved notes.
+    const bp = blueprintRecall(recallProfile);
+    const mem = recallAnswer(memory);
+    const answer = bp ? (memory.length ? `${bp}\n\n${mem.replace(/^Here's everything I remember about your business:/, "**Notes you've asked me to remember:**")}` : bp) : mem;
+    return NextResponse.json({ answer, action: null, links: subAccountId ? [{ label: "Open Business Blueprint", href: `/sa/${subAccountId}/business-profile` }] : [] });
   }
   // A request to remember something secret is refused before the model runs.
   if (/\b(remember|save|store|note)\b/i.test(question)) {
