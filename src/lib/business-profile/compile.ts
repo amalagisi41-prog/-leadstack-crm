@@ -204,25 +204,35 @@ ${groups.join("\n\n")}
  * most to grounding the AI. Drives the onboarding "Business Profile: 70%
  * complete" indicator.
  */
-export function businessProfileCompleteness(raw: BusinessProfileContent): number {
-  // A field holding a starter value counts as empty, so a profile with
-  // template values in required fields can't show 100%.
+/**
+ * The launch-essential fields, ONE list for the meter, its detail, and the
+ * persona line (Prompt 73 §3). Empty or starter-flagged counts as missing.
+ */
+export const LAUNCH_ESSENTIALS: Array<{ key: string; label: string; ok: (p: BusinessProfileContent) => boolean }> = [
+  { key: "agentName", label: "Agent name", ok: (p) => !!p.agentName.trim() },
+  { key: "brokerage", label: "Brokerage", ok: (p) => !!p.brokerage.trim() },
+  { key: "phone", label: "Phone or email", ok: (p) => !!(p.phone.trim() || p.email.trim()) },
+  { key: "serviceAreas", label: "Service areas", ok: (p) => !!p.serviceAreas.trim() },
+  { key: "services", label: "Services", ok: (p) => p.services.length > 0 },
+  { key: "bioOrPrice", label: "Bio or price range", ok: (p) => !!(p.bio.trim() || p.priceRanges.trim()) },
+  { key: "website", label: "Website", ok: (p) => !!p.website.trim() },
+  { key: "brokerageDisclosure", label: "Brokerage disclosure", ok: (p) => !!p.brokerageDisclosure.trim() },
+];
+
+/** Launch-essential fields that are empty or still starter text, by name. */
+export function launchEssentialGaps(raw: BusinessProfileContent): string[] {
   const p = withoutTemplates(raw);
-  // Optional enrichment improves the master prompt over time, but does not
-  // block a user from reaching a launch-ready profile.
+  const starter = new Set(templateFields(raw).map(String));
+  return LAUNCH_ESSENTIALS.filter((f) => !f.ok(p) || (f.key !== "phone" && f.key !== "bioOrPrice" && starter.has(f.key)))
+    .map((f) => f.label);
+}
+
+export function businessProfileCompleteness(raw: BusinessProfileContent): number {
+  const p = withoutTemplates(raw);
   const hasBusinessFacts = Boolean(p.agentName.trim() || p.brokerage.trim() || p.phone.trim() || p.email.trim() || p.serviceAreas.trim() || p.services.length || p.bio.trim() || p.priceRanges.trim() || p.website.trim());
   if (!hasBusinessFacts) return 0;
-  const checks: boolean[] = [
-    !!p.agentName.trim(),
-    !!p.brokerage.trim(),
-    !!(p.phone.trim() || p.email.trim()),
-    !!p.serviceAreas.trim(),
-    p.services.length > 0,
-    !!(p.bio.trim() || p.priceRanges.trim()),
-    !!p.website.trim(),
-  ];
-  const done = checks.filter(Boolean).length;
-  const score = Math.round((done / checks.length) * 100);
-  // Prompt 71: never 100% while any field still holds starter content.
-  return templateFields(raw).length ? Math.min(score, 90) : score;
+  const done = LAUNCH_ESSENTIALS.filter((f) => f.ok(p)).length;
+  const score = Math.round((done / LAUNCH_ESSENTIALS.length) * 100);
+  // Never 100% while a launch-essential field is empty or starter text.
+  return launchEssentialGaps(raw).length ? Math.min(score, 99) : score;
 }

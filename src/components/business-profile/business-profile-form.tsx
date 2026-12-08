@@ -1,6 +1,7 @@
 "use client";
 
 import { TEMPLATE_FIELD_LABELS, templateFields, withoutTemplates } from "@/lib/business-profile/templates";
+import { launchEssentialGaps } from "@/lib/business-profile/compile";
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -699,11 +700,12 @@ export function BusinessProfileForm() {
   const personaSources = (Object.keys(TEMPLATE_FIELD_LABELS) as (keyof BusinessProfileContent)[])
     .filter((k) => String(real[k] ?? "").trim())
     .map((k) => TEMPLATE_FIELD_LABELS[k]!);
-  const personaRequired: Array<[keyof BusinessProfileContent, string]> = [["agentName", "Agent name"], ["brokerage", "Brokerage"], ["serviceAreas", "Service areas"]];
+  // The same launch-essential gaps the meter reads (Prompt 73 §3), plus
+  // starter text on non-essential fields that the persona will skip.
   const personaGaps = [
-    ...personaRequired.filter(([k]) => !String(real[k] ?? "").trim()).map(([k, label]) => (starterFields.includes(k) ? `${label} (still starter text — required)` : `${label} (required)`)),
-    ...(!real.phone.trim() && !real.email.trim() ? ["A phone or email (required)"] : []),
-    ...starterFields.filter((k) => !personaRequired.some(([r]) => r === k)).map((k) => `${TEMPLATE_FIELD_LABELS[k] ?? k} (starter text — will be skipped)`),
+    ...launchEssentialGaps(content),
+    ...starterFields.filter((k) => !["agentName", "brokerage", "serviceAreas"].includes(k as string) && !launchEssentialGaps(content).some((g) => g.toLowerCase().startsWith(String(TEMPLATE_FIELD_LABELS[k] ?? k).toLowerCase())))
+      .map((k) => `${TEMPLATE_FIELD_LABELS[k] ?? k} (starter text — will be skipped)`),
   ];
 
   function handleGoogleProfileImported(

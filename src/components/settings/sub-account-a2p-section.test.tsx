@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 
 const state = vi.hoisted(() => ({
   subAccount: {
+    twilioConfig: { enabled: true, fromNumber: "+15550000000" },
     a2pRegistration: {
       wizardStep: 2,
       entityType: "llc",
@@ -44,6 +45,7 @@ function jsonResponse(body: unknown, status = 200) {
 
 beforeEach(() => {
   state.subAccount = {
+    twilioConfig: { enabled: true, fromNumber: "+15550000000" },
     a2pRegistration: {
       wizardStep: 2,
       entityType: "llc",

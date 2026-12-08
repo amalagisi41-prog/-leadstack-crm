@@ -142,6 +142,7 @@ describe("businessProfileCompleteness", () => {
       services: ["buyers"],
       bio: "Experienced local agent.",
       website: "https://example.com",
+      brokerageDisclosure: "Licensed brokerage disclosure text.",
     });
     expect(businessProfileCompleteness(full)).toBe(100);
   });
@@ -155,6 +156,7 @@ describe("businessProfileCompleteness", () => {
   });
 
   it("does not count compliance defaults as completed work", () => {
-    expect(businessProfileCompleteness(make({ agentName: "Jordan Rivera" }))).toBe(14);
+    // One of eight launch-essential fields is filled: 13%.
+    expect(businessProfileCompleteness(make({ agentName: "Jordan Rivera" }))).toBe(13);
   });
 });
