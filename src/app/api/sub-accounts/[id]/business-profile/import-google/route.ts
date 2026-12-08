@@ -4,10 +4,13 @@ import { NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { requireSubAccountAdmin } from "@/lib/auth/require-tenancy";
 import {
+  GoogleBusinessError,
   buildGoogleOAuthUrl,
   exchangeGoogleOAuthCode,
-  fetchGoogleBusinessProfile,
+  fetchGoogleLocationProfile,
   fetchGoogleUserInfo,
+  listGoogleLocations,
+  refreshGoogleAccessToken,
 } from "@/lib/business-profile/google-business";
 import {
   signGoogleOAuthState,
@@ -16,196 +19,186 @@ import {
 import { googleBusinessRedirectUri } from "@/lib/business-profile/google-redirect";
 import { businessProfileCompleteness } from "@/lib/business-profile/compile";
 import { EMPTY_BUSINESS_PROFILE } from "@/types/business-profile";
+import {
+  clearGoogleConnection,
+  loadGoogleConnection,
+  saveGoogleConnection,
+  setGoogleLocation,
+} from "@/lib/business-profile/google-connection";
+import {
+  chooseLocationMode,
+  mapGoogleProfileToBlueprint,
+} from "@/lib/business-profile/google-import-map";
 
-/**
- * Google OAuth Client ID and Secret.
- * Get these from Google Cloud Console > Credentials > OAuth 2.0 Client IDs
- */
 const GOOGLE_CLIENT_ID = process.env.GOOGLE_OAUTH_CLIENT_ID?.trim();
 const GOOGLE_CLIENT_SECRET = process.env.GOOGLE_OAUTH_CLIENT_SECRET?.trim();
+
+/** Every failure is logged server-side with the workspace id, and returns a named code. */
+function fail(id: string, status: number, code: string, error: string, detail?: unknown) {
+  console.error(`[business-profile/import-google] sub=${id} code=${code}`, detail ?? "");
+  return NextResponse.json({ error, code }, { status });
+}
+
+function completenessOf(profile: Record<string, unknown>): number {
+  return businessProfileCompleteness({
+    ...EMPTY_BUSINESS_PROFILE,
+    ...(profile as Partial<typeof EMPTY_BUSINESS_PROFILE>),
+  });
+}
 
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-
-  // Check the user has permission to manage this sub-account
   const auth = await requireSubAccountAdmin(request, id);
   if (auth instanceof NextResponse) return auth;
 
-  // Handle the OAuth callback
-  const searchParams = request.nextUrl.searchParams;
-  const code = searchParams.get("code");
-  const state = searchParams.get("state");
-  const error = searchParams.get("error");
+  const sp = request.nextUrl.searchParams;
+  const code = sp.get("code");
+  const state = sp.get("state");
+  const oauthError = sp.get("error");
+  const locationName = sp.get("location");
 
-  // User denied permission or error occurred
-  if (error) {
-    return NextResponse.json(
-      {
-        error: `Google authorization failed: ${error}`,
-        code: "GOOGLE_AUTH_DENIED",
-      },
-      { status: 400 }
-    );
+  // Connection status for the panel (no secrets leave the server).
+  if (sp.get("status") === "1") {
+    const { marker } = await loadGoogleConnection(id);
+    return NextResponse.json({ connection: marker });
   }
 
-  if (!code || !state) {
-    return NextResponse.json(
-      { error: "Missing OAuth code or state parameter" },
-      { status: 400 }
-    );
+  if (oauthError) {
+    return fail(id, 400, "GOOGLE_AUTH_DENIED", `Google authorization was not granted (${oauthError}). Connect again and approve access.`);
   }
 
-  // Verify the HMAC-signed state, and confirm it names THIS sub-account.
-  //
-  // The previous check was `verifyGoogleOAuthState(state, state)` — the same
-  // string passed as both arguments, which reduced to "is it non-empty" and
-  // accepted anything. Combined with an unauthenticated callback that trusted
-  // the sub-account id parsed out of that state, an attacker could have had
-  // their own Google Business Profile imported into someone else's workspace.
-  const verified = verifyGoogleOAuthState(state);
-  if (!verified || verified.subAccountId !== id) {
-    return NextResponse.json(
-      { error: "Invalid state parameter — CSRF check failed" },
-      { status: 400 }
-    );
-  }
-
-  // Validate Google OAuth is configured
   if (!GOOGLE_CLIENT_ID || !GOOGLE_CLIENT_SECRET) {
-    return NextResponse.json(
-      {
-        error:
-          "Google OAuth is not configured on this deployment. Ask your administrator to set GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET.",
-        code: "GOOGLE_OAUTH_UNCONFIGURED",
-      },
-      { status: 503 }
-    );
+    return fail(id, 503, "GOOGLE_OAUTH_UNCONFIGURED", "Google sign-in is not configured on this deployment. Ask your administrator to set GOOGLE_OAUTH_CLIENT_ID and GOOGLE_OAUTH_CLIENT_SECRET.");
   }
 
-  try {
-    // Must be the SAME redirect_uri the authorization URL was built with, or
-    // Google rejects the exchange with redirect_uri_mismatch. Shared constant
-    // so the two can no longer drift apart.
-    const redirectUri = googleBusinessRedirectUri();
-
-    const tokens = await exchangeGoogleOAuthCode(
-      code,
-      GOOGLE_CLIENT_ID,
-      GOOGLE_CLIENT_SECRET,
-      redirectUri
-    );
-
-    // Fetch the user's Google Business Profile
-    const [profile, person] = await Promise.all([
-      fetchGoogleBusinessProfile(tokens.accessToken),
-      fetchGoogleUserInfo(tokens.accessToken),
-    ]);
-
-    if (!profile) {
-      return NextResponse.json(
-        {
-          error:
-            "No Google Business Profile found for this account. Create a profile at https://www.google.com/business/ and try again.",
-          code: "NO_GOOGLE_PROFILE",
-        },
-        { status: 404 }
-      );
+  // 1) First call after Google redirects back: exchange the one-time code.
+  if (code && state) {
+    const verified = verifyGoogleOAuthState(state);
+    if (!verified || verified.subAccountId !== id) {
+      return fail(id, 400, "INVALID_STATE", "This Google connection link is no longer valid. Start the import again from your Business Blueprint.");
     }
+    let tokens: Awaited<ReturnType<typeof exchangeGoogleOAuthCode>>;
+    try {
+      tokens = await exchangeGoogleOAuthCode(code, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, googleBusinessRedirectUri());
+    } catch (error) {
+      return fail(id, 400, "TOKEN_EXCHANGE_FAILED", "Google would not complete the connection. Reconnect with Google to try again.", error);
+    }
+    if (!tokens.refreshToken) {
+      return fail(id, 400, "TOKEN_EXCHANGE_FAILED", "Google did not issue a lasting connection. Reconnect with Google and approve access again.");
+    }
+    const person = await fetchGoogleUserInfo(tokens.accessToken);
+    const accountEmail = person.email;
+    try {
+      const { locations } = await listGoogleLocations(tokens.accessToken);
+      // Keep the connection once the locations are known.
+      await saveGoogleConnection(id, { refreshToken: tokens.refreshToken, accountEmail });
+      const choice = chooseLocationMode(locations);
+      if (choice.mode === "pick") {
+        return NextResponse.json({ success: true, mode: "pick", accountEmail, locations: choice.locations });
+      }
+      await setGoogleLocation(id, { name: choice.location.name, title: choice.location.title });
+      const profile = await fetchGoogleLocationProfile(tokens.accessToken, choice.location.name);
+      const mapped = mapGoogleProfileToBlueprint(profile, person);
+      return NextResponse.json({
+        success: true,
+        mode: "single",
+        accountEmail,
+        location: { name: choice.location.name, title: choice.location.title },
+        profile: mapped,
+        completeness: completenessOf(mapped),
+        source: "google",
+      });
+    } catch (error) {
+      return googleErrorResponse(id, error, accountEmail);
+    }
+  }
 
-    // Calculate completeness
-    const completeness = businessProfileCompleteness({
-      ...EMPTY_BUSINESS_PROFILE,
-      agentName: profile.agentName,
-      phone: profile.phone,
-      email: profile.email,
-      website: profile.website,
-      brokerage: profile.brokerage,
-      serviceAreas: profile.serviceAreas,
-      businessHours: profile.businessHours,
-      bio: profile.bio,
-      headshotUrl: profile.headshotUrl || "",
-    });
-
-    // Return the extracted profile
-    // The client will display this as a preview before the user confirms
+  // 2) Picker choice or refresh: use the stored connection.
+  const stored = await loadGoogleConnection(id);
+  if (!stored.marker || !stored.refreshToken) {
+    return fail(id, 409, "NOT_CONNECTED", "This workspace isn't connected to Google yet. Connect with Google first.");
+  }
+  try {
+    const accessToken = await refreshGoogleAccessToken(stored.refreshToken, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET);
+    const target = locationName ?? stored.marker.locationName;
+    if (!target) {
+      const { locations } = await listGoogleLocations(accessToken);
+      return NextResponse.json({ success: true, mode: "pick", accountEmail: stored.marker.accountEmail, locations });
+    }
+    const person = await fetchGoogleUserInfo(accessToken);
+    const profile = await fetchGoogleLocationProfile(accessToken, target);
+    const title = locationName ? (await listTitle(accessToken, target)) : stored.marker.locationTitle;
+    await setGoogleLocation(id, { name: target, title });
+    const mapped = mapGoogleProfileToBlueprint(profile, person);
     return NextResponse.json({
       success: true,
-      profile: {
-        agentName: profile.agentName,
-        phone: profile.phone,
-        email: profile.email,
-        website: profile.website,
-        serviceAreas: profile.serviceAreas,
-        businessHours: profile.businessHours,
-        bio: profile.bio,
-        // Profile photo, falling back to the Google account holder's photo.
-        headshotUrl: profile.headshotUrl || person.picture || "",
-        // Business name as registered on the profile → brokerage.
-        brokerage: profile.businessName || profile.brokerage,
-        officeStreet: profile.officeStreet ?? "",
-        officeCity: profile.officeCity ?? "",
-        officeState: profile.officeState ?? "",
-        officeZip: profile.officeZip ?? "",
-        specialties: profile.specialties ?? "",
-        // A PERSON for registrations — the Google account holder.
-        representativeName: person.name,
-      },
-      completeness,
+      mode: sp.get("refresh") === "1" ? "refresh" : "single",
+      accountEmail: stored.marker.accountEmail,
+      location: { name: target, title },
+      profile: mapped,
+      completeness: completenessOf(mapped),
       source: "google",
     });
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Unknown error";
-    console.error("Google Business Profile import failed:", error);
-
-    return NextResponse.json(
-      {
-        error: `Failed to fetch Google Business Profile: ${message}. Try again or use another import method.`,
-        code: "GOOGLE_PROFILE_FETCH_FAILED",
-      },
-      { status: 502 }
-    );
+    return googleErrorResponse(id, error, stored.marker.accountEmail);
   }
 }
 
-/**
- * POST: Initiate Google OAuth flow.
- * The client calls this to get the Google OAuth URL.
- */
+/** The location title for a chosen location: the listing is the only source for it. */
+async function listTitle(accessToken: string, name: string): Promise<string> {
+  const { locations } = await listGoogleLocations(accessToken);
+  return locations.find((l) => l.name === name)?.title ?? "";
+}
+
+function googleErrorResponse(id: string, error: unknown, accountEmail: string) {
+  if (error instanceof GoogleBusinessError) {
+    if (error.code === "NO_ACCOUNT") {
+      return fail(id, 404, "NO_GOOGLE_ACCOUNT", `The Google account ${accountEmail} has no Google Business Profile. Create one at google.com/business, or connect a different Google account.`, error);
+    }
+    if (error.code === "NO_LOCATIONS") {
+      return fail(id, 404, "NO_GOOGLE_LOCATIONS", `The Google account ${accountEmail} has a Business Profile account but no locations on it. Add your business location in Google, then import again.`, error);
+    }
+    if (error.code === "TOKEN_EXPIRED") {
+      return fail(id, 401, "TOKEN_EXPIRED", error.message, error);
+    }
+    return fail(id, 502, "GOOGLE_API_ERROR", error.message, error);
+  }
+  return fail(id, 502, "GOOGLE_API_ERROR", "Couldn't reach Google just now. Try again in a few minutes.", error);
+}
+
+/** Disconnect: forget the stored connection for this workspace only. */
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params;
+  const auth = await requireSubAccountAdmin(request, id);
+  if (auth instanceof NextResponse) return auth;
+  await clearGoogleConnection(id);
+  return NextResponse.json({ ok: true });
+}
+
+/** POST: start the OAuth consent. Unchanged scopes and redirect. */
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
-
-  // Check the user has permission to manage this sub-account
   const auth = await requireSubAccountAdmin(request, id);
   if (auth instanceof NextResponse) return auth;
-
   if (!GOOGLE_CLIENT_ID) {
     return NextResponse.json(
       {
-        error:
-          "Google OAuth is not configured on this deployment. Ask your administrator to set GOOGLE_OAUTH_CLIENT_ID.",
+        error: "Google sign-in is not configured on this deployment. Ask your administrator to set GOOGLE_OAUTH_CLIENT_ID.",
         code: "GOOGLE_OAUTH_UNCONFIGURED",
       },
       { status: 503 }
     );
   }
-
-  // HMAC-signed state carrying the sub-account id. Previously this was
-  // `${id}:${Math.random()...}` — neither cryptographically random nor signed,
-  // so anyone could hand-craft a state naming any sub-account.
   const state = signGoogleOAuthState(id, crypto.randomBytes(16).toString("hex"));
-
-  // Static callback route (no dynamic [id] in the path) so it can actually be
-  // registered in the Google Cloud console.
-  const redirectUri = googleBusinessRedirectUri();
-
-  const authUrl = buildGoogleOAuthUrl(GOOGLE_CLIENT_ID, redirectUri, state);
-
+  const authUrl = buildGoogleOAuthUrl(GOOGLE_CLIENT_ID, googleBusinessRedirectUri(), state);
   return NextResponse.json({ authUrl, state });
 }

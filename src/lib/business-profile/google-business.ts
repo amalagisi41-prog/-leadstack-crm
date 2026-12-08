@@ -35,6 +35,8 @@ export interface GoogleBusinessProfile {
   officeCity?: string;
   officeState?: string;
   officeZip?: string;
+  /** Google Maps listing for the business (Blueprint: Google Business Profile link). */
+  googleBusinessProfileUrl?: string;
   /** Profile categories, joined — mapped to Blueprint specialties. */
   specialties?: string;
   /** The connected Google account's PERSON name and photo. */
@@ -96,6 +98,7 @@ interface GoogleLocation {
     areas?: Array<{ displayName?: string }>;
   }>;
   photos?: Array<{ name?: string; mediaKey?: string; uploadUrl?: string }>;
+  metadata?: { mapsUri?: string };
 }
 
 /**
@@ -168,27 +171,152 @@ export async function exchangeGoogleOAuthCode(
   };
 }
 
+
+/** Typed failures so every path ends in a specific, plain-language message. */
+export type GoogleBusinessErrorCode =
+  | "NO_ACCOUNT"
+  | "NO_LOCATIONS"
+  | "API_ERROR"
+  | "TOKEN_EXPIRED";
+
+export class GoogleBusinessError extends Error {
+  constructor(
+    readonly code: GoogleBusinessErrorCode,
+    message: string,
+    readonly status?: number
+  ) {
+    super(message);
+    this.name = "GoogleBusinessError";
+  }
+}
+
+export interface GoogleLocationSummary {
+  /** Full resource name, e.g. "accounts/123/locations/456". */
+  name: string;
+  title: string;
+  address: string;
+}
+
+const LOCATION_READ_MASK = [
+  "title",
+  "phoneNumbers",
+  "websiteUri",
+  "regularHours",
+  "profile",
+  "serviceArea",
+  "storefrontAddress",
+  "categories",
+  "metadata",
+].join(",");
+
 /**
- * Turn a failed Business Profile API response into a message that actually
- * explains what happened, instead of the bare HTTP reason phrase.
- *
- * `response.statusText` for a 403 is just the string "Forbidden" — no matter
- * what Google's real reason was. That was the entire error message shown to
- * operators, which sent them looking for a scope or credentials bug when the
- * real (and far more common) cause is that this Google Cloud project was
- * never approved for the Business Profile APIs: unlike Gmail or most Google
- * APIs, "My Business Account Management" and "My Business Business
- * Information" gate real traffic behind a manual access-request review
- * (https://developers.google.com/my-business/content/prereqs) that is
- * separate from enabling the API in Cloud Console and separate from the
- * OAuth consent screen. A project that hasn't been through that review
- * returns exactly this: a valid token, correct `business.manage` scope,
- * consent successfully granted — and a 403 on every call.
+ * List every location the authorized Google account can manage, across all of
+ * its accounts. Throws a typed error when there is nothing to import or the
+ * API refuses, so the caller can say exactly which.
  */
-async function describeGoogleBusinessApiError(
+export async function listGoogleLocations(
+  accessToken: string
+): Promise<{ locations: GoogleLocationSummary[] }> {
+  const accountsResponse = await fetch(
+    "https://mybusinessaccountmanagement.googleapis.com/v1/accounts",
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+  if (!accountsResponse.ok) {
+    throw await googleApiError(accountsResponse, "accounts");
+  }
+  const accountsData = (await accountsResponse.json()) as {
+    accounts?: Array<{ name: string }>;
+  };
+  const accounts = accountsData.accounts ?? [];
+  if (accounts.length === 0) {
+    throw new GoogleBusinessError("NO_ACCOUNT", "No Google Business Profile account found.");
+  }
+
+  const locations: GoogleLocationSummary[] = [];
+  for (const account of accounts) {
+    const url =
+      `https://mybusinessbusinessinformation.googleapis.com/v1/${account.name}/locations` +
+      `?readMask=${encodeURIComponent("title,storefrontAddress")}`;
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (!response.ok) {
+      throw await googleApiError(response, "locations");
+    }
+    const data = (await response.json()) as { locations?: GoogleLocation[] };
+    for (const location of data.locations ?? []) {
+      locations.push({
+        name: location.name,
+        title: location.title || location.displayName || "Untitled business",
+        address: formatAddress(location.storefrontAddress),
+      });
+    }
+  }
+  if (locations.length === 0) {
+    throw new GoogleBusinessError("NO_LOCATIONS", "No locations on this Google account.");
+  }
+  return { locations };
+}
+
+/** Fetch one chosen location and map it to Blueprint fields. */
+export async function fetchGoogleLocationProfile(
+  accessToken: string,
+  locationName: string
+): Promise<GoogleBusinessProfile> {
+  const response = await fetch(
+    `https://mybusinessbusinessinformation.googleapis.com/v1/${locationName}` +
+      `?readMask=${encodeURIComponent(LOCATION_READ_MASK)}`,
+    { headers: { Authorization: `Bearer ${accessToken}` } }
+  );
+  if (!response.ok) {
+    throw await googleApiError(response, "locations");
+  }
+  const location = (await response.json()) as GoogleLocation;
+  return extractGoogleProfile(location);
+}
+
+/** Trade a stored refresh token for a fresh access token. */
+export async function refreshGoogleAccessToken(
+  refreshToken: string,
+  clientId: string,
+  clientSecret: string
+): Promise<string> {
+  const response = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      refresh_token: refreshToken,
+      client_id: clientId,
+      client_secret: clientSecret,
+    }),
+  });
+  if (!response.ok) {
+    throw new GoogleBusinessError(
+      "TOKEN_EXPIRED",
+      "Google no longer accepts this connection. Reconnect with Google to continue."
+    );
+  }
+  const data = (await response.json()) as { access_token: string };
+  return data.access_token;
+}
+
+function formatAddress(address?: GoogleLocation["storefrontAddress"]): string {
+  if (!address) return "";
+  return [
+    ...(address.addressLines ?? []),
+    address.locality,
+    address.administrativeArea,
+    address.postalCode,
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+async function googleApiError(
   response: Response,
   step: "accounts" | "locations"
-): Promise<string> {
+): Promise<GoogleBusinessError> {
   let reason = response.statusText || `HTTP ${response.status}`;
   try {
     const body = (await response.json()) as {
@@ -200,90 +328,20 @@ async function describeGoogleBusinessApiError(
         : body.error.message;
     }
   } catch {
-    // Body wasn't JSON (or was empty) — fall back to the status line above.
+    // Non-JSON body: keep the status line.
   }
-
-  const base = `Failed to fetch Google ${step}: ${reason}`;
-  if (response.status === 403) {
-    return (
-      `${base}. This usually means the Google Cloud project behind this ` +
-      `deployment's OAuth client hasn't been approved for the Business ` +
-      `Profile APIs yet — that approval is a separate, manual step from ` +
-      `enabling the API or granting OAuth consent. Submit the access ` +
-      `request at https://developers.google.com/my-business/content/prereqs ` +
-      `and try again once Google approves it.`
-    );
-  }
-  return base;
-}
-
-/**
- * List the user's Google Business Profiles.
- * Returns their primary (first) location's profile data.
- */
-export async function fetchGoogleBusinessProfile(
-  accessToken: string
-): Promise<GoogleBusinessProfile | null> {
-  // Step 1: Get the accounts (usually just one)
-  const accountsResponse = await fetch(
-    "https://mybusinessaccountmanagement.googleapis.com/v1/accounts",
-    {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    }
+  const quota = response.status === 429 || /quota/i.test(reason);
+  const approval = response.status === 403 && !quota;
+  const hint = quota
+    ? " Google has rate-limited this connection. Wait a few minutes and try again."
+    : approval
+      ? " The Google Cloud project behind this deployment may not be approved for the Business Profile APIs yet (a separate, manual Google review: https://developers.google.com/my-business/content/prereqs)."
+      : " Try again in a few minutes.";
+  return new GoogleBusinessError(
+    "API_ERROR",
+    `Google did not return your ${step} (${reason}).${hint}`,
+    response.status
   );
-
-  if (!accountsResponse.ok) {
-    throw new Error(
-      await describeGoogleBusinessApiError(accountsResponse, "accounts")
-    );
-  }
-
-  const accountsData = (await accountsResponse.json()) as {
-    accounts?: Array<{ name: string }>;
-  };
-
-  if (!accountsData.accounts || accountsData.accounts.length === 0) {
-    return null; // No Google Business Profiles
-  }
-
-  const accountName = accountsData.accounts[0].name;
-
-  // Step 2: Get locations under the account
-  const readMask = [
-    "title",
-    "phoneNumbers",
-    "websiteUri",
-    "regularHours",
-    "profile",
-    "serviceArea",
-    "storefrontAddress",
-    "categories",
-  ].join(",");
-  const locationsUrl =
-    `https://mybusinessbusinessinformation.googleapis.com/v1/${accountName}/locations?readMask=${encodeURIComponent(readMask)}`;
-  const locationsResponse = await fetch(locationsUrl, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
-
-  if (!locationsResponse.ok) {
-    throw new Error(
-      await describeGoogleBusinessApiError(locationsResponse, "locations")
-    );
-  }
-
-  const locationsData = (await locationsResponse.json()) as {
-    locations?: GoogleLocation[];
-  };
-
-  if (!locationsData.locations || locationsData.locations.length === 0) {
-    return null; // No locations
-  }
-
-  // Use the first (primary) location
-  const location = locationsData.locations[0];
-
-  // Extract profile data
-  return extractGoogleProfile(location);
 }
 
 /**
@@ -303,7 +361,9 @@ function extractGoogleProfile(location: GoogleLocation): GoogleBusinessProfile {
   const hours = formatBusinessHours(location.regularHours);
 
   return {
-    agentName: location.title || location.displayName || "",
+    // Not the business name: agentName is the agent's own name, which Google
+    // does not provide. The Google account holder goes to representativeName.
+    agentName: "",
     phone:
       location.phoneNumbers?.primaryPhone ||
       location.primaryPhone ||
@@ -323,6 +383,7 @@ function extractGoogleProfile(location: GoogleLocation): GoogleBusinessProfile {
     officeCity: location.storefrontAddress?.locality ?? "",
     officeState: location.storefrontAddress?.administrativeArea ?? "",
     officeZip: location.storefrontAddress?.postalCode ?? "",
+    googleBusinessProfileUrl: location.metadata?.mapsUri || "",
     specialties: [location.categories?.primaryCategory?.displayName, ...(location.categories?.additionalCategories ?? []).map((c) => c.displayName)]
       .filter(Boolean)
       .join(", "),
@@ -427,13 +488,15 @@ function formatBusinessHours(
 
 
 /** The connected Google account's own name and photo (a person, not the business). */
-export async function fetchGoogleUserInfo(accessToken: string): Promise<{ name: string; picture: string }> {
+export async function fetchGoogleUserInfo(
+  accessToken: string
+): Promise<{ name: string; picture: string; email: string }> {
   try {
     const res = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers: { Authorization: `Bearer ${accessToken}` } });
-    if (!res.ok) return { name: "", picture: "" };
-    const d = (await res.json()) as { name?: string; picture?: string };
-    return { name: (d.name ?? "").trim(), picture: (d.picture ?? "").trim() };
+    if (!res.ok) return { name: "", picture: "", email: "" };
+    const d = (await res.json()) as { name?: string; picture?: string; email?: string };
+    return { name: (d.name ?? "").trim(), picture: (d.picture ?? "").trim(), email: (d.email ?? "").trim() };
   } catch {
-    return { name: "", picture: "" };
+    return { name: "", picture: "", email: "" };
   }
 }
