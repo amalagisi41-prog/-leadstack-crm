@@ -20,6 +20,8 @@ export interface FeedReading {
   /** The area actually used (differs when a thin ZIP/county rolled up). */
   used: MarketArea;
   usedLabel: string;
+  /** Label of the chosen area (stored so clients never load the ZIP table). */
+  chosenLabel?: string;
   rolledUp: boolean;
   /** "YYYY-MM" the statistics describe. */
   month: string;
@@ -39,7 +41,7 @@ export interface FeedReading {
 
 export type ZipLookup = (zip: string) => RentcastZipStats | null | undefined;
 
-function aggregate(area: MarketArea, lookup: ZipLookup) {
+export function aggregate(area: MarketArea, lookup: ZipLookup) {
   const zips = zipsFor(area);
   const rows = zips.map(lookup).filter((r): r is RentcastZipStats => Boolean(r));
   const total = rows.reduce((n, r) => n + r.totalListings, 0);
@@ -57,33 +59,40 @@ function aggregate(area: MarketArea, lookup: ZipLookup) {
   };
 }
 
-/** Thin-data fallback: ZIP → county → state, labelled with the area used. */
+export function readingFrom(chosen: MarketArea, used: MarketArea, a: ReturnType<typeof aggregate>, month: string, now = new Date()): FeedReading {
+  return {
+    chosen,
+    used,
+    usedLabel: areaLabel(used),
+    chosenLabel: areaLabel(chosen),
+    rolledUp: used.level !== chosen.level || used.code !== chosen.code,
+    month,
+    asOf: a.asOf,
+    zipCount: a.zipCount,
+    zipsWithData: a.zipsWithData,
+    totalListings: a.totalListings,
+    newListings: a.newListings,
+    medianDaysOnMarket: a.medianDaysOnMarket,
+    domApproximate: used.level !== "zip",
+    source: FEED_SOURCE,
+    unavailable: ["Months of inventory", "Sale-to-list ratio"],
+    refreshedAt: now.toISOString(),
+  };
+}
+
+/**
+ * Thin-data fallback: ZIP → county → state, labelled with the area used.
+ * A level with some listings but fewer than the floor is kept as a fallback,
+ * so partial data is shown rather than discarded.
+ */
 export function buildFeedReading(chosen: MarketArea, lookup: ZipLookup, month: string, now = new Date()): FeedReading | null {
-  let area: MarketArea | null = chosen;
-  while (area) {
+  let fallback: FeedReading | null = null;
+  for (let area: MarketArea | null = chosen; area; area = parentArea(area)) {
     const a = aggregate(area, lookup);
-    if (a.totalListings >= LISTING_FLOOR) {
-      return {
-        chosen,
-        used: area,
-        usedLabel: areaLabel(area),
-        rolledUp: area.level !== chosen.level || area.code !== chosen.code,
-        month,
-        asOf: a.asOf,
-        zipCount: a.zipCount,
-        zipsWithData: a.zipsWithData,
-        totalListings: a.totalListings,
-        newListings: a.newListings,
-        medianDaysOnMarket: a.medianDaysOnMarket,
-        domApproximate: area.level !== "zip",
-        source: FEED_SOURCE,
-        unavailable: ["Months of inventory", "Sale-to-list ratio"],
-        refreshedAt: now.toISOString(),
-      };
-    }
-    area = parentArea(area);
+    if (a.totalListings >= LISTING_FLOOR) return readingFrom(chosen, area, a, month, now);
+    if (!fallback && a.totalListings > 0) fallback = readingFrom(chosen, area, a, month, now);
   }
-  return null;
+  return fallback;
 }
 
 /** What Zack says, from the stored reading only. */

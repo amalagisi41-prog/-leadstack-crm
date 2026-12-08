@@ -3,7 +3,7 @@ import "server-only";
 import { NextResponse } from "next/server";
 import { qstashIsConfigured, verifyQStashSignature } from "@/lib/automations/qstash";
 import { getAdminDb } from "@/lib/firebase/admin";
-import { refreshWorkspaceFeed } from "@/lib/market-meter/feed-store";
+import { loadTabs, refreshWorkspaceFeed, TAB_LEVELS } from "@/lib/market-meter/feed-store";
 import { rentcastConfigured } from "@/lib/market-meter/rentcast";
 
 export const dynamic = "force-dynamic";
@@ -28,9 +28,12 @@ export async function POST(request: Request) {
   const failed: Array<{ id: string; reason: string }> = [];
   for (const d of subs.docs) {
     try {
-      const r = await refreshWorkspaceFeed(d.id);
-      if (r.ok) ok++;
-      else failed.push({ id: d.id, reason: r.reason });
+      const tabs = await loadTabs(d.id);
+      for (const tab of TAB_LEVELS) {
+        const r = await refreshWorkspaceFeed(d.id, tab, tabs.areas[tab] ?? null);
+        if (r.ok) ok++;
+        else failed.push({ id: `${d.id}/${tab}`, reason: r.reason });
+      }
     } catch (err) {
       console.error("[market-meter-refresh]", d.id, err);
       failed.push({ id: d.id, reason: "error" });

@@ -23,6 +23,7 @@ import { SubAccountPipelineSection } from "@/components/settings/sub-account-pip
 import { ZackMemorySection } from "@/components/settings/zack-memory-section";
 import { SubAccountIdxSection } from "@/components/settings/sub-account-idx-section";
 import { SubAccountRprSection } from "@/components/settings/sub-account-rpr-section";
+import { SubAccountMarketMeterSection } from "@/components/settings/sub-account-market-meter-section";
 import { SubAccountAddOnsSection } from "@/components/settings/sub-account-add-ons-section";
 import { SubAccountDirectMailSection } from "@/components/settings/sub-account-direct-mail-section";
 import { SubAccountPaymentPortalSection } from "@/components/settings/sub-account-payment-portal-section";
@@ -490,6 +491,8 @@ export default function SettingsPage() {
               button on the property workspace. Not gated by an agency
               feature flag; the button self-locks until this is set. */}
           <SubAccountRprSection />
+
+          <SubAccountMarketMeterSection />
 
           {/* Add-ons — this IS real billing (unlike the roadmap "Subscription"
               card above, which is about agencies billing their own clients).
