@@ -10,6 +10,7 @@ import {
   type BusinessProfileContent,
 } from "@/types/business-profile";
 import { recordAiUsage } from "@/lib/comms/ai/usage";
+import { screenFairHousing } from "@/lib/assistant/fair-housing-screen";
 import {
   AI_FAILURE_CODES,
   aiFailureMessage,
@@ -49,6 +50,15 @@ const ALLOWED_FIELDS = new Set<keyof BusinessProfileContent>([
   "scripts",
 ]);
 
+/** Prompt 76B §4: list-item drafts. Each is screened for fair-housing language. */
+const ITEM_FIELDS: Record<string, string> = {
+  objection: "a common objection a buyer or seller raises, phrased the way they would say it",
+  objectionResponse: "the approved response to an objection: warm, truthful, no invented facts, no promises",
+  faqQuestion: "a question the agent is often asked, phrased the way a client would ask it",
+  faqAnswer: "the approved answer to a frequently asked question: accurate, concise, no invented prices or guarantees",
+  documentLabel: "a short, plain label for a document the agent shares (for example, a checklist or guide name)",
+};
+
 /** Safe onboarding defaults: workflow guidance, never regulated identity facts. */
 const INDUSTRY_RECOMMENDATIONS: Partial<Record<keyof BusinessProfileContent, string>> = {
   businessHours: "Mon–Sat, 9:00 AM–6:00 PM; Sunday by appointment",
@@ -85,7 +95,8 @@ export async function POST(
     typeof body?.field === "string"
       ? (body.field as keyof BusinessProfileContent)
       : null;
-  if (!field || !ALLOWED_FIELDS.has(field))
+  const isItem = Boolean(field && field in ITEM_FIELDS);
+  if (!field || (!ALLOWED_FIELDS.has(field) && !isItem))
     return NextResponse.json(
       { error: "That field cannot be drafted." },
       { status: 400 }
@@ -103,7 +114,7 @@ export async function POST(
   // gap into a request to contact the agent. The UI can show this guidance
   // without writing it into the Blueprint as stray text.
   const currentValue = String(body?.currentValue ?? "").trim();
-  const recommendation = INDUSTRY_RECOMMENDATIONS[field];
+  const recommendation = isItem ? undefined : INDUSTRY_RECOMMENDATIONS[field];
   if (!currentValue && !String(profile[field] ?? "").trim()) {
     if (!recommendation) {
       return NextResponse.json({
@@ -125,6 +136,7 @@ export async function POST(
       { status: 503 }
     );
   const blueprint = compileBusinessProfilePrompt(profile);
+  const itemGuide = isItem ? ITEM_FIELDS[field] : null;
   const marketContext = [
     profile.serviceAreas && `Target service areas: ${profile.serviceAreas}`,
     profile.priceRanges && `Typical price range: ${profile.priceRanges}`,
@@ -144,7 +156,7 @@ export async function POST(
         },
         {
           role: "user",
-          content: `Field: ${String(body?.label ?? field)}\nCurrent value: ${currentValue || "(blank — recommend a strong starting point)"}\n${recommendation ? `\nRecommendation seed: ${recommendation}\nTailor it to the target market below while staying practical and editable.` : ""}\n\nTarget-market context:\n${marketContext || "No target-market details are available yet."}\n\nApproved Business Blueprint:\n${recommendation ? "Use only the target-market context above for this recommendation." : blueprint || "No approved facts yet."}`,
+          content: `${itemGuide ? `Draft ${itemGuide}. Use only approved Blueprint facts; add no licence, disclosure, price, or guarantee that is not in the Blueprint.\n` : ""}Field: ${String(body?.label ?? field)}\nCurrent value: ${currentValue || "(blank — recommend a strong starting point)"}\n${recommendation ? `\nRecommendation seed: ${recommendation}\nTailor it to the target market below while staying practical and editable.` : ""}\n\nTarget-market context:\n${marketContext || "No target-market details are available yet."}\n\nApproved Business Blueprint:\n${recommendation ? "Use only the target-market context above for this recommendation." : blueprint || "No approved facts yet."}`,
         },
       ],
     });
@@ -163,7 +175,17 @@ export async function POST(
     );
   }
   void recordAiUsage({ subAccountId: id, feature: "field_assist", completion });
-  return NextResponse.json({
-    value: completion.text.trim().replace(/^['"]|['"]$/g, ""),
-  });
+  const value = completion.text.trim().replace(/^['"]|['"]$/g, "");
+  if (isItem) {
+    // Same fair-housing screen as chat answers: a flagged draft is held, not
+    // written into the field, and the operator is told which phrase tripped it.
+    const hits = screenFairHousing(value).hits;
+    if (hits.length) {
+      return NextResponse.json({
+        value: null,
+        message: `Draft held: it used language the fair-housing screen flags (${hits.map((h) => `"${h.phrase}" (${h.cls})`).join(", ")}). Rewrite that part yourself before saving.`,
+      });
+    }
+  }
+  return NextResponse.json({ value });
 }

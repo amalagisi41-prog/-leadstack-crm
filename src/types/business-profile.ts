@@ -121,7 +121,8 @@ export interface BusinessProfileContent {
   services: ServiceSpecialty[];
 
   // 6. Communication style
-  brandVoice: BrandVoice;
+  /** "" = no voice chosen (cleared); the prompt then omits the line. */
+  brandVoice: BrandVoice | "";
 
   // 2. Business rules
   businessHours: string; // human-readable, e.g. "Mon–Fri 9–6, Sat by appt"

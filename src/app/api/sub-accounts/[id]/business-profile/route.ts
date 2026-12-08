@@ -156,11 +156,12 @@ function coerce(
     if (typeof patch[key] === "boolean")
       (next[key] as boolean) = patch[key] as boolean;
   }
+  // "" clears the voice (Prompt 76B §3); only real ids or "" are accepted.
   if (
     typeof patch.brandVoice === "string" &&
-    VALID_VOICES.has(patch.brandVoice as BrandVoice)
+    (patch.brandVoice === "" || VALID_VOICES.has(patch.brandVoice as BrandVoice))
   ) {
-    next.brandVoice = patch.brandVoice as BrandVoice;
+    next.brandVoice = patch.brandVoice as BrandVoice | "";
   }
   if (Array.isArray(patch.services)) {
     next.services = (patch.services as unknown[]).filter(
