@@ -2,8 +2,7 @@ import "server-only";
 
 import { NextResponse } from "next/server";
 import { qstashIsConfigured, verifyQStashSignature } from "@/lib/automations/qstash";
-import { getAdminDb } from "@/lib/firebase/admin";
-import { loadTabs, refreshWorkspaceFeed, TAB_LEVELS } from "@/lib/market-meter/feed-store";
+import { computeGeography, geographiesInUse, writePlanLine } from "@/lib/market-meter/feed-store";
 import { rentcastConfigured } from "@/lib/market-meter/rentcast";
 
 export const dynamic = "force-dynamic";
@@ -23,22 +22,21 @@ export async function POST(request: Request) {
   }
   if (!rentcastConfigured()) return NextResponse.json({ ok: true, skipped: "RENTCAST_API_KEY not set" });
 
-  const subs = await getAdminDb().collection("subAccounts").select().get();
+  // One compute per distinct geography, shared by every workspace in it.
+  const areas = await geographiesInUse();
   let ok = 0;
-  const failed: Array<{ id: string; reason: string }> = [];
-  for (const d of subs.docs) {
+  const failed: Array<{ geo: string; reason: string | null }> = [];
+  for (const area of areas) {
     try {
-      const tabs = await loadTabs(d.id);
-      for (const tab of TAB_LEVELS) {
-        const r = await refreshWorkspaceFeed(d.id, tab, tabs.areas[tab] ?? null);
-        if (r.ok) ok++;
-        else failed.push({ id: `${d.id}/${tab}`, reason: r.reason });
-      }
+      const doc = await computeGeography(area, "schedule");
+      if (doc.log.ok) ok++;
+      else failed.push({ geo: doc.label, reason: doc.log.reason });
     } catch (err) {
-      console.error("[market-meter-refresh]", d.id, err);
-      failed.push({ id: d.id, reason: "error" });
+      console.error("[market-meter-refresh]", area, err);
+      failed.push({ geo: `${area.level}-${area.code}`, reason: "error" });
     }
   }
+  const plan = await writePlanLine(areas, ok);
   if (failed.length) console.warn("[market-meter-refresh] not refreshed", failed);
-  return NextResponse.json({ ok: true, refreshed: ok, notRefreshed: failed.length });
+  return NextResponse.json({ ok: true, geographies: areas.length, refreshed: ok, notRefreshed: failed.length, plan });
 }

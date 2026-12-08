@@ -5,13 +5,12 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { requireSubAccountAdmin, requireSubAccountMember } from "@/lib/auth/require-tenancy";
 import { areaLabel, parseArea, type AreaLevel } from "@/lib/market-meter/area";
 import {
-  ensureTabFresh,
-  loadFeed,
   loadManual,
-  loadRefreshLog,
+  loadPlanLine,
   loadTabs,
-  refreshWorkspaceFeed,
+  registerAndFirstNeed,
   saveManual,
+  tabFeed,
   TAB_LEVELS,
   type TabLevel,
 } from "@/lib/market-meter/feed-store";
@@ -34,16 +33,24 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
   const asked = new URL(request.url).searchParams.get("tab") as TabLevel | null;
   const tab: TabLevel = asked && TAB_LEVELS.includes(asked) ? asked : tabs.defaultLevel;
   const area = tabs.areas[tab] ?? null;
-  await ensureTabFresh(subAccountId, tab, area).catch((err) => console.error("[market-meter] fetch-on-view", err));
-  const [feed, manual, log] = await Promise.all([
-    loadFeed(subAccountId, tab),
+  // Zero paid calls on view. The only exception is a geography's one-time
+  // first-need compute, the first time ANY workspace uses it (runs once, ever).
+  await registerAndFirstNeed(["zip", "county", "state"].map((l) => tabs.areas[l as TabLevel]).filter((a): a is NonNullable<typeof a> => Boolean(a))).catch((err: unknown) =>
+    console.error("[market-meter] first-need", err),
+  );
+  const [{ feed, log }, manual, plan] = await Promise.all([
+    tabFeed(area),
     tab === tabs.defaultLevel ? loadManual(subAccountId) : Promise.resolve(null),
-    loadRefreshLog(subAccountId, tab),
+    canEdit ? loadPlanLine() : Promise.resolve(null),
   ]);
   const label = area ? areaLabel(area) : null;
   const noLocation =
-    tab === "zip" ? "No ZIP code on file for this workspace yet — it comes from the business address." : "No location on file for this workspace yet.";
-  const view = area
+    tab === "zip"
+      ? "No ZIP code on file for this workspace yet. Add it in Workspace Settings → Market Meter."
+      : tab === "national"
+        ? "A national reading needs a national data source; adding up every US ZIP code would exceed the market-data plan, so it isn't attempted."
+        : "No location on file for this workspace yet.";
+  const view = area && tab !== "national"
     ? resolveWorkspaceView(label, feed, manual, log?.ok === false && log.areaLabel === label ? log.reason : null)
     : ({ kind: "empty", areaLabel: null, reason: noLocation } as const);
   return NextResponse.json({
@@ -52,6 +59,9 @@ export async function GET(request: Request, ctx: { params: Promise<{ id: string 
     tabs: Object.fromEntries(TAB_LEVELS.map((l) => [l, tabs.areas[l] ? areaLabel(tabs.areas[l]!) : null])),
     view,
     lastRefresh: canEdit ? log : null,
+    lastAttemptAt: log?.at ?? null,
+    plan,
+    zipSource: tabs.zipSource,
     canEdit,
   });
 }
@@ -66,7 +76,7 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
   const access = await requireSubAccountAdmin(request, subAccountId);
   if (access instanceof NextResponse) return access;
   const body = (await request.json().catch(() => null)) as
-    | { market?: { level?: string; value?: string } | null; manual?: Record<string, unknown> | null }
+    | { market?: { level?: string; value?: string } | null; manual?: Record<string, unknown> | null; zip?: string }
     | null;
   if (!body) return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
 
@@ -79,8 +89,16 @@ export async function PATCH(request: Request, ctx: { params: Promise<{ id: strin
     const area = level ? parseArea(level, String(body.market?.value ?? "")) : null;
     if (!area) return NextResponse.json({ error: "That isn't a place we recognise." }, { status: 400 });
     await getAdminDb().doc(`subAccounts/${subAccountId}`).set({ marketMeterArea: area }, { merge: true });
-    const r = await refreshWorkspaceFeed(subAccountId, area.level, area);
-    return NextResponse.json({ ok: true, label: areaLabel(area), refreshError: r.ok ? null : r.reason });
+    await registerAndFirstNeed([area]);
+    return NextResponse.json({ ok: true, label: areaLabel(area) });
+  }
+
+  if ("zip" in body) {
+    const z = String((body as { zip?: unknown }).zip ?? "").trim();
+    if (z && !parseArea("zip", z)) return NextResponse.json({ error: "Enter a 5-digit US ZIP code." }, { status: 400 });
+    await getAdminDb().doc(`subAccounts/${subAccountId}`).set({ marketMeterZip: z || null }, { merge: true });
+    if (z) await registerAndFirstNeed([parseArea("zip", z)!]);
+    return NextResponse.json({ ok: true });
   }
 
   if ("manual" in body) {

@@ -23,6 +23,7 @@ export function SubAccountMarketMeterSection() {
   const [value, setValue] = useState(override && override.level !== "county" ? override.code : "");
   const [manual, setManual] = useState({ activeListings: "", closedSales90d: "", saleToListPercent: "", medianDaysOnMarket: "", source: "" });
   const [busy, setBusy] = useState(false);
+  const [zip, setZip] = useState((subAccount as { marketMeterZip?: string | null } | null)?.marketMeterZip ?? "");
   if (!isAdmin) return null;
   const url = `/api/sub-accounts/${subAccountId}/market-meter`;
 
@@ -52,6 +53,15 @@ export function SubAccountMarketMeterSection() {
           </p>
         </div>
       </header>
+
+      <div className="mb-3 flex flex-wrap items-end gap-2 rounded-lg border px-4 py-3 text-sm" data-testid="settings-meter-zip">
+        <label className="flex-1">
+          <span className="mb-1 block font-medium">Office ZIP code</span>
+          <span className="mb-1 block text-xs text-muted-foreground">Powers the card&apos;s ZIP tab when your business address on file has no ZIP.</span>
+          <input className="h-9 w-32 rounded-md border bg-background px-2" inputMode="numeric" maxLength={5} value={zip} placeholder="06905" onChange={(e) => setZip(e.target.value.replace(/\D/g, ""))} />
+        </label>
+        <Button size="sm" disabled={busy || (zip.length > 0 && zip.length !== 5)} onClick={() => void patch({ zip }, zip ? "ZIP saved" : "ZIP cleared")}>Save ZIP</Button>
+      </div>
 
       <details className="rounded-lg border px-4 py-3 text-sm">
         <summary className="cursor-pointer font-medium">Use a different market</summary>

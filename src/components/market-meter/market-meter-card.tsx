@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { WorkspaceMeterView } from "@/lib/market-meter/workspace-view";
-import type { RefreshLog, TabLevel } from "@/lib/market-meter/feed-store";
+import type { PlanLine, RefreshLog, TabLevel } from "@/lib/market-meter/feed-store";
 import { monthLabel, monthsBehind } from "@/lib/market-meter/reading";
 import { MarketMeterFeedBody, MarketMeterGauge } from "./market-meter-gauge";
 
@@ -12,6 +12,8 @@ interface TabPayload {
   tabs: Record<TabLevel, string | null>;
   view: WorkspaceMeterView;
   lastRefresh: RefreshLog | null;
+  lastAttemptAt: string | null;
+  plan: PlanLine | null;
   canEdit: boolean;
 }
 
@@ -56,6 +58,7 @@ export function MarketMeterCard({ subAccountId }: { subAccountId: string }) {
   const data = tab ? byTab[tab] : undefined;
   const v = data?.view;
   const updated = v?.kind === "feed" ? v.feed.refreshedAt : v?.kind === "manual" ? v.manual.enteredAt : null;
+  const attempted = !updated ? data?.lastAttemptAt ?? null : null;
 
   return (
     <section className="rounded-2xl border bg-card p-4 sm:p-5" aria-labelledby="market-meter-title">
@@ -117,11 +120,22 @@ export function MarketMeterCard({ subAccountId }: { subAccountId: string }) {
         <div className="h-48 animate-pulse rounded-xl bg-muted/50" aria-busy={loading} />
       )}
 
-      {updated && <p className="mt-3 text-[11px] text-muted-foreground">Updated {dateOf(updated)} · refreshes monthly</p>}
+      {v && (
+        <p className="mt-3 text-[11px] text-muted-foreground" data-testid="refreshes-monthly">
+          {updated ? `Updated ${dateOf(updated)}` : attempted ? `Last checked ${dateOf(attempted)}` : "Not checked yet"} · refreshes monthly
+        </p>
+      )}
 
       {data?.canEdit && data.lastRefresh && (
         <details className="mt-3 text-[11px] text-muted-foreground" data-testid="market-refresh-log">
           <summary className="cursor-pointer">What the last data refresh found (admins only)</summary>
+          {data.plan && (
+            <p className={`mt-1 ${data.plan.warn ? "font-medium text-amber-700 dark:text-amber-400" : ""}`} data-testid="plan-line">
+              Plan: {data.plan.used} of {data.plan.plan} lookups used in {data.plan.month} · {data.plan.geographiesRefreshed} geographies refreshed this cycle ·
+              projected {data.plan.projectedLookups} lookups a month across all workspaces
+              {data.plan.warn ? ` — over 80% of the plan; step up the RentCast tier before it runs out.` : ""}
+            </p>
+          )}
           <p className="mt-1">
             {new Date(data.lastRefresh.at).toLocaleString("en-US")} · {data.lastRefresh.areaLabel} · {data.lastRefresh.callsThisRefresh} lookups ·{" "}
             {data.lastRefresh.callsUsedThisMonth} of {data.lastRefresh.monthlyBudget} used this month
