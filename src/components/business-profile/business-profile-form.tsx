@@ -665,6 +665,15 @@ export function BusinessProfileForm() {
   }
 
   async function generatePersona() {
+    // Prompt 76A §2: never present an assistant built from an incomplete
+    // Blueprint as complete. Name what is missing and require an explicit OK.
+    if (blueprintMissing.length) {
+      const proceed = window.confirm(
+        `Your saved Business Blueprint is still missing: ${blueprintMissing.join(", ")}.\n\n` +
+          "Generating now writes the assistant from what is there and skips those items, so it will be incomplete until you add them. Generate anyway?"
+      );
+      if (!proceed) return;
+    }
     setGenerating(true);
     try {
       // Save first so the generator reads the freshest profile.
@@ -697,14 +706,8 @@ export function BusinessProfileForm() {
   // ONE ordered list of what is still missing, computed from SAVED state
   // only (Prompt 76 §1). The meter's "Next" line is its first three items;
   // the persona's "Missing" line is the whole list.
-  const savedStarterFields = templateFields(savedContent);
-  const blueprintMissing: string[] = [
-    ...launchEssentialGaps(savedContent),
-    ...savedStarterFields
-      .filter((k) => !["agentName", "brokerage", "serviceAreas"].includes(k as string))
-      .filter((k) => !launchEssentialGaps(savedContent).some((g) => g.toLowerCase().startsWith(String(TEMPLATE_FIELD_LABELS[k] ?? k).toLowerCase())))
-      .map((k) => `${TEMPLATE_FIELD_LABELS[k] ?? k} (starter text — will be skipped)`),
-  ];
+  // Exactly LAUNCH_ESSENTIALS (8 items, disclosure included), in order.
+  const blueprintMissing: string[] = launchEssentialGaps(savedContent);
   const completionNextSteps = blueprintMissing;
 
   // Persona disclosure (Prompt 71 #7): shown BEFORE generating.
@@ -1725,8 +1728,13 @@ export function BusinessProfileForm() {
                 <span className="font-medium">Missing or starter text:</span> {personaGaps.join(", ") || "none"}
               </p>
             </div>
+            {blueprintMissing.length > 0 && (
+              <p className="mt-3 text-xs text-amber-800 dark:text-amber-300">
+                Still missing: {blueprintMissing.join(", ")}. Generating now skips these, and you&apos;ll be asked to confirm first.
+              </p>
+            )}
             <Button
-              className="mt-3"
+              className="mt-2"
               size="sm"
               onClick={generatePersona}
               disabled={generating || saving}

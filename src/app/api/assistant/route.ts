@@ -45,6 +45,7 @@ import {
 import { readOnboardingSignals } from "@/lib/onboarding/read-signals";
 import { summarizeOnboardingCompletion } from "@/lib/onboarding/completion";
 import { computeMethodProgress, methodInputsFor } from "@/lib/onboarding/method";
+import { asksForCompletion, completionAnswer } from "@/lib/assistant/completion-answer";
 import type { SubAccountDoc } from "@/types/tenancy";
 import { listMemory } from "@/lib/assistant/memory-store";
 import { searchWebDetailed, type WebSearchStatus } from "@/lib/firecrawl/client";
@@ -263,6 +264,7 @@ export async function POST(request: Request) {
   let dmActive = false;
   let gateWorkspace: Record<string, unknown> | undefined;
   let recallProfile: Partial<BusinessProfileContent> | null = null;
+  let completionReply: string | null = null;
   let gateOwner = false;
   const subAccountId =
     typeof body.subAccountId === "string" && body.subAccountId.trim()
@@ -428,6 +430,22 @@ export async function POST(request: Request) {
         console.warn("[assistant] setup progress unavailable", err);
       }
     }
+    if (workspaceSnap.exists && asksForCompletion(question)) {
+      try {
+        const sub = workspaceSnap.data() as SubAccountDoc;
+        const p = (snap.exists ? snap.data() : {}) as Partial<BusinessProfileContent> & { licenseNumber?: string };
+        const identityDone = Boolean(p.brokerage?.trim() && p.licenseNumber?.trim() && p.serviceAreas?.trim());
+        const signals = await readOnboardingSignals(getAdminDb(), subAccountId);
+        const completion = summarizeOnboardingCompletion(signals, (sub.onboardingStepsCompleted ?? []) as string[]);
+        const progress = computeMethodProgress(methodInputsFor(sub, identityDone, completion.doneStepIds));
+        const openTasks = progress.steps.flatMap((st) =>
+          st.tasks.filter((t) => !t.done && !t.skipped && !t.optional).map((t) => ({ step: st.name, label: t.label })),
+        );
+        completionReply = completionAnswer(recallProfile, openTasks);
+      } catch (err) {
+        console.warn("[assistant] completion answer unavailable", err);
+      }
+    }
     if (transferSnap?.exists) {
       currentTransfer = transferSnap.data() as Partial<WebsiteTransferDoc>;
       context += websiteTransferContext(currentTransfer);
@@ -450,6 +468,15 @@ export async function POST(request: Request) {
     }
   }
 
+  // Prompt 76A §1: completion questions are answered from the saved Blueprint
+  // and open checklist tasks, the same list the meter and persona panel show.
+  if (completionReply) {
+    return NextResponse.json({
+      answer: completionReply,
+      action: null,
+      links: subAccountId ? [{ label: "Open Business Blueprint", href: `/sa/${subAccountId}/business-profile` }] : [],
+    });
+  }
   // Recall comes from the store verbatim, never a paraphrase that could invent.
   if (subAccountId && asksForRecall(question)) {
     // Blueprint first (the business record), then Zack's own saved notes.
