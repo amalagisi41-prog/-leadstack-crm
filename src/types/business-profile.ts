@@ -98,6 +98,8 @@ export interface BusinessProfileContent {
   website: string;
   languages: string; // e.g. "English, Spanish"
   /** The ONE business address (Prompt 70 B3): feeds A2P, Market Meter ZIP. */
+  /** The person who signs registrations (never derived from a business name). */
+  representativeName: string;
   officeStreet: string;
   officeCity: string;
   officeState: string;
@@ -160,6 +162,13 @@ export interface BusinessProfileContent {
 
   // 10. FAQs — approved answers the AI may quote verbatim
   faqs: BusinessFaq[];
+  // ── Provenance (Prompt 72) ──
+  /** Fields still holding product-seeded starter text. Cleared per field on edit. */
+  starterFields?: string[];
+  starterBackfilledAt?: string;
+  /** Values as last pulled from the connected Google profile (for labels + divergence). */
+  googleSource?: Record<string, string>;
+  googleImportedAt?: string;
 }
 
 export interface BusinessProfileDoc extends BusinessProfileContent {
@@ -186,6 +195,7 @@ export const EMPTY_BUSINESS_PROFILE: BusinessProfileContent = {
   email: "",
   website: "",
   languages: "",
+  representativeName: "",
   officeStreet: "",
   officeCity: "",
   officeState: "",

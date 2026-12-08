@@ -29,6 +29,17 @@ export interface GoogleBusinessProfile {
   businessHours: string;
   bio: string;
   headshotUrl?: string;
+  /** Business name as registered on the profile (Prompt 72 §4). */
+  businessName?: string;
+  officeStreet?: string;
+  officeCity?: string;
+  officeState?: string;
+  officeZip?: string;
+  /** Profile categories, joined — mapped to Blueprint specialties. */
+  specialties?: string;
+  /** The connected Google account's PERSON name and photo. */
+  personName?: string;
+  personPhotoUrl?: string;
 }
 
 /**
@@ -52,6 +63,10 @@ interface GoogleLocation {
   };
   profile?: {
     description?: string;
+  };
+  categories?: {
+    primaryCategory?: { displayName?: string };
+    additionalCategories?: Array<{ displayName?: string }>;
   };
   serviceArea?: {
     businessType?: string;
@@ -241,6 +256,8 @@ export async function fetchGoogleBusinessProfile(
     "regularHours",
     "profile",
     "serviceArea",
+    "storefrontAddress",
+    "categories",
   ].join(",");
   const locationsUrl =
     `https://mybusinessbusinessinformation.googleapis.com/v1/${accountName}/locations?readMask=${encodeURIComponent(readMask)}`;
@@ -301,6 +318,14 @@ function extractGoogleProfile(location: GoogleLocation): GoogleBusinessProfile {
     businessHours: hours,
     bio: location.profile?.description || location.shortDescription || "",
     headshotUrl: location.photos?.[0]?.mediaKey || undefined,
+    businessName: location.title || location.displayName || "",
+    officeStreet: (location.storefrontAddress?.addressLines ?? []).join(", "),
+    officeCity: location.storefrontAddress?.locality ?? "",
+    officeState: location.storefrontAddress?.administrativeArea ?? "",
+    officeZip: location.storefrontAddress?.postalCode ?? "",
+    specialties: [location.categories?.primaryCategory?.displayName, ...(location.categories?.additionalCategories ?? []).map((c) => c.displayName)]
+      .filter(Boolean)
+      .join(", "),
   };
 }
 
@@ -399,3 +424,16 @@ function formatBusinessHours(
  * timingSafeEqual, matching the Meta flow. Note the two functions shared a name,
  * which is how a real verifier and a no-op ended up coexisting.
  */
+
+
+/** The connected Google account's own name and photo (a person, not the business). */
+export async function fetchGoogleUserInfo(accessToken: string): Promise<{ name: string; picture: string }> {
+  try {
+    const res = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", { headers: { Authorization: `Bearer ${accessToken}` } });
+    if (!res.ok) return { name: "", picture: "" };
+    const d = (await res.json()) as { name?: string; picture?: string };
+    return { name: (d.name ?? "").trim(), picture: (d.picture ?? "").trim() };
+  } catch {
+    return { name: "", picture: "" };
+  }
+}

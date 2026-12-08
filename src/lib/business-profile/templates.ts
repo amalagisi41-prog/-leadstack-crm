@@ -75,7 +75,11 @@ export function isTemplateValue(key: keyof BusinessProfileContent, value: unknow
 
 /** Fields still holding a starter value. */
 export function templateFields(p: Partial<BusinessProfileContent>): (keyof BusinessProfileContent)[] {
-  return (Object.keys(TEMPLATE_VALUES) as (keyof BusinessProfileContent)[]).filter((k) => isTemplateValue(k, p[k]));
+  // Prompt 72: the stored provenance flag is the source of truth; the
+  // detector only backfills it once and still catches seeded variants.
+  const flagged = (p.starterFields ?? []).filter((k) => String(p[k as keyof BusinessProfileContent] ?? "").trim()) as (keyof BusinessProfileContent)[];
+  const detected = (Object.keys(TEMPLATE_VALUES) as (keyof BusinessProfileContent)[]).filter((k) => isTemplateValue(k, p[k]));
+  return [...new Set([...flagged, ...detected])];
 }
 
 /** The profile with every starter value blanked — what everything downstream reads. */

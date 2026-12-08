@@ -2,9 +2,10 @@ import "server-only";
 
 import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
-import { getAdminDb } from "@/lib/firebase/admin";
+import { getAdminAuth, getAdminDb } from "@/lib/firebase/admin";
 import { requireSubAccountAdmin } from "@/lib/auth/require-tenancy";
 import { businessProfileCompleteness } from "@/lib/business-profile/compile";
+import { templateFields } from "@/lib/business-profile/templates";
 import {
   BRAND_VOICES,
   EMPTY_BUSINESS_PROFILE,
@@ -59,6 +60,7 @@ const STRING_KEYS: (keyof BusinessProfileContent)[] = [
   "email",
   "website",
   "languages",
+  "representativeName",
   "officeStreet",
   "officeCity",
   "officeState",
@@ -202,7 +204,44 @@ function coerce(
       .filter((d) => d.label.trim() || d.url.trim())
       .slice(0, 30);
   }
+  // Provenance (Prompt 72): a user edit to a starter-flagged field clears its
+  // flag — only fields whose value actually changed count as edits.
+  if (current.starterFields?.length) {
+    next.starterFields = current.starterFields.filter((k) => {
+      const key = k as keyof BusinessProfileContent;
+      return typeof patch[key] !== "string" || patch[key] === current[key];
+    });
+  }
+  if (patch.googleSource && typeof patch.googleSource === "object") {
+    next.googleSource = Object.fromEntries(
+      Object.entries(patch.googleSource as Record<string, unknown>)
+        .filter(([, v]) => typeof v === "string")
+        .map(([k, v]) => [k, String(v).slice(0, 4000)]),
+    );
+    next.googleImportedAt = new Date().toISOString();
+  }
   return next;
+}
+
+/**
+ * The agency owner's own name — a PERSON, for the texting registration's
+ * authorized representative (Prompt 72 §2). Never a business/brand name.
+ */
+async function loadOwnerName(agencyId: string | null): Promise<string> {
+  if (!agencyId) return "";
+  try {
+    const db = getAdminDb();
+    const agency = await db.doc(`agencies/${agencyId}`).get();
+    const ownerUid = (agency.data() as { ownerUid?: string } | undefined)?.ownerUid;
+    if (!ownerUid) return "";
+    const user = await db.doc(`users/${ownerUid}`).get();
+    const fromProfile = String((user.data() as { displayName?: string } | undefined)?.displayName ?? "").trim();
+    if (fromProfile) return fromProfile;
+    const auth = await getAdminAuth().getUser(ownerUid).catch(() => null);
+    return (auth?.displayName ?? "").trim();
+  } catch {
+    return "";
+  }
 }
 
 export async function GET(
@@ -216,9 +255,11 @@ export async function GET(
   const snap = await getAdminDb()
     .doc(`subAccounts/${id}/businessProfile/${DOC}`)
     .get();
+  const ownerName = await loadOwnerName(access.agencyId ?? null);
 
   if (!snap.exists) {
     return NextResponse.json({
+      ownerName,
       profile: EMPTY_BUSINESS_PROFILE,
       importSourceUrl: "",
       completeness: 0,
@@ -229,9 +270,21 @@ export async function GET(
     completeness?: number;
     importSourceUrl?: string;
   };
+  // One-time backfill: tag existing starter values with the provenance flag.
+  if (!raw.starterBackfilledAt) {
+    const flags = templateFields({ ...EMPTY_BUSINESS_PROFILE, ...raw });
+    raw.starterFields = flags as string[];
+    raw.starterBackfilledAt = new Date().toISOString();
+    try {
+      await snap.ref.set({ starterFields: flags, starterBackfilledAt: raw.starterBackfilledAt }, { merge: true });
+    } catch (err) {
+      console.warn("[business-profile] starter backfill write failed", err);
+    }
+  }
   const data = withoutExamples({ ...EMPTY_BUSINESS_PROFILE, ...raw });
   if (isDirectoryProfileUrl(data.website)) data.website = "";
   return NextResponse.json({
+    ownerName,
     profile: data,
     // Import links are transient input, not part of the approved business
     // identity. Old builds persisted them and then refilled the importer on

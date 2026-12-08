@@ -7,6 +7,7 @@ import {
   buildGoogleOAuthUrl,
   exchangeGoogleOAuthCode,
   fetchGoogleBusinessProfile,
+  fetchGoogleUserInfo,
 } from "@/lib/business-profile/google-business";
 import {
   signGoogleOAuthState,
@@ -98,7 +99,10 @@ export async function GET(
     );
 
     // Fetch the user's Google Business Profile
-    const profile = await fetchGoogleBusinessProfile(tokens.accessToken);
+    const [profile, person] = await Promise.all([
+      fetchGoogleBusinessProfile(tokens.accessToken),
+      fetchGoogleUserInfo(tokens.accessToken),
+    ]);
 
     if (!profile) {
       return NextResponse.json(
@@ -134,11 +138,20 @@ export async function GET(
         phone: profile.phone,
         email: profile.email,
         website: profile.website,
-        brokerage: profile.brokerage,
         serviceAreas: profile.serviceAreas,
         businessHours: profile.businessHours,
         bio: profile.bio,
-        headshotUrl: profile.headshotUrl || "",
+        // Profile photo, falling back to the Google account holder's photo.
+        headshotUrl: profile.headshotUrl || person.picture || "",
+        // Business name as registered on the profile → brokerage.
+        brokerage: profile.businessName || profile.brokerage,
+        officeStreet: profile.officeStreet ?? "",
+        officeCity: profile.officeCity ?? "",
+        officeState: profile.officeState ?? "",
+        officeZip: profile.officeZip ?? "",
+        specialties: profile.specialties ?? "",
+        // A PERSON for registrations — the Google account holder.
+        representativeName: person.name,
       },
       completeness,
       source: "google",

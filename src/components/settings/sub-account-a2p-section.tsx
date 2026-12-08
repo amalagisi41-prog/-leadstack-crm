@@ -119,14 +119,18 @@ export function SubAccountA2pSection() {
     let cancelled = false;
     fetch(`/api/sub-accounts/${subAccountId}/business-profile`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((data: { profile?: Record<string, string | undefined> } | null) => {
+      .then((data: { profile?: Record<string, string | undefined>; ownerName?: string } | null) => {
         const p = data?.profile;
         if (cancelled || !p) return;
         const t = (x?: string) => (x ?? "").trim();
-        const [first, ...rest] = t(p.agentName).split(/\s+/);
+        // A person's name only: the Blueprint's representative, else the
+        // workspace owner's own name. Never split a business/brand name.
+        const person = t(p.representativeName) || t(data?.ownerName);
+        const [first, ...rest] = person ? person.split(/\s+/) : [""];
         const map: BpValues = {
           // The Blueprint's full business name, never a short workspace label.
-          businessLegalName: t(p.businessLegalName) || t(p.brokerage),
+          // The registering legal entity as stored — never the brokerage.
+          businessLegalName: t(p.businessLegalName),
           street: t(p.officeStreet),
           city: t(p.officeCity),
           state: t(p.officeState),
@@ -145,7 +149,10 @@ export function SubAccountA2pSection() {
           for (const k of BP_KEYS) {
             const cur = String(next[k] ?? "").trim();
             const short = k === "businessLegalName" && cur && map[k] && map[k] !== cur && map[k].toLowerCase().startsWith(cur.toLowerCase());
-            if ((!cur || short) && map[k] && !(k === "businessLegalName" && businessLegalNameTouched.current)) (next[k] as string) = map[k];
+            // A rep name previously split from the business name is cleared.
+            const fakeRep = (k === "repFirstName" || k === "repLastName") && !person && cur && [t(p.brokerage), t(p.businessLegalName), t(p.agentName)].some((b) => b && b.toLowerCase().includes(cur.toLowerCase()));
+            if (fakeRep) (next[k] as string) = "";
+            else if ((!cur || short) && map[k] && !(k === "businessLegalName" && businessLegalNameTouched.current)) (next[k] as string) = map[k];
           }
           return next;
         });

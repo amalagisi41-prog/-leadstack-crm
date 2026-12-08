@@ -148,9 +148,7 @@ export function SubAccountBrandingSection() {
             type="url"
             value={logoUrl}
             onChange={(e) => setLogoUrl(e.target.value)}
-            placeholder={`https://yourcdn.com/${
-              businessName.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "logo"
-            }.png`}
+            placeholder="Paste your logo's web address (https://…)"
             className="sm:flex-1"
           />
           <input

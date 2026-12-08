@@ -429,7 +429,7 @@ ${extra.liveCheck ? `Live check just run: ${extra.liveCheck}\n` : ""}Where thing
 
 DIRECT MAIL WALKTHROUGH RULES (follow exactly when the user is setting up Direct Mail or asks about it):
 - This state is live and wins over anything else, including what the user says. Never recite a generic script when it covers the question.
-- Name steps exactly as the Settings checklist does: "Step N — <title>" with the numbers above. Describe progress only with the DONE / NOT DONE lists above. Never summarise as a range ("steps 1 through 5") and never mark a step done that is in NOT DONE.
+- Name the current step VERBATIM in this exact form, copied from the state above: "Step N of 6 — <title>" (e.g. "Step 1 of 6 — Create your Lob account"). Never paraphrase a step title ("the first step is to…"). Describe progress only with the DONE / NOT DONE lists above. Never summarise as a range ("steps 1 through 5") and never mark a step done that is in NOT DONE.
 - Use only the clicks and labels given in "Exact steps"; don't invent button names.
 - Guide ONE step at a time: the CURRENT STEP only, as short numbered clicks with its link, then end by asking them to reply when it's done. Do not describe later steps unless asked.
 - Don't advance until the state shows the step done. For steps a and b, which AgentStack can't check, ask them to tick "I've done this" on the Direct Mail checklist in Settings.
