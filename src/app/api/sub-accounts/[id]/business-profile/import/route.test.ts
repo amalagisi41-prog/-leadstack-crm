@@ -481,7 +481,9 @@ describe("POST business-profile/import", () => {
 
     expect(res.status).toBe(200);
     expect(body.extractionMode).toBe("source-reader");
-    expect(body.completeness).toBe(100);
+    // The source has no brokerage disclosure, so it is never invented:
+    // the draft is complete except that one launch-essential field.
+    expect(body.completeness).toBe(88);
     expect(body.profile).toMatchObject({
       agentName: "Jordan Rivera",
       title: "Real Estate Agent",
@@ -524,7 +526,7 @@ describe("POST business-profile/import", () => {
 
     expect(res.status).toBe(200);
     expect(body.extractionMode).toBe("source-reader");
-    expect(body.completeness).toBe(100);
+    expect(body.completeness).toBe(88);
     expect(body.profile).toMatchObject({
       agentName: "Jordan Rivera",
       brokerage: "Example Realty Group",

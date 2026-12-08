@@ -282,7 +282,7 @@ export function SubAccountSmsSection() {
               <ExternalLink className="ml-1.5 h-3.5 w-3.5" />
             </Button>
             <span className="text-[11px] text-muted-foreground">
-              After signup: verify email + phone, open Messaging, then return here with your Account SID, Auth Token, and Twilio number.
+              After signup, come back here and finish the steps below — they&apos;ll tell you exactly what to copy over.
             </span>
           </div>
         </div>

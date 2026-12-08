@@ -42,6 +42,15 @@ const SELECT =
 
 const toDraft = (r: A2pRegistration | null | undefined): A2pDraft => draftFromStored(r);
 
+/**
+ * The accordion opens on the step the card header names as current: the first
+ * step that isn't finished. Saved wizard progress is only a starting point.
+ */
+const firstOpenStep = (saved: number | undefined): number => {
+  const savedIdx = Math.min(Math.max((saved ?? 1) - 1, 0), A2P_STEPS.length - 1);
+  return savedIdx + 1;
+};
+
 function Field({ id, label, hint, children }: { id: string; label: string; hint?: string; children: React.ReactNode }) {
   return (
     <div className="space-y-1.5">
@@ -92,7 +101,7 @@ export function SubAccountA2pSection() {
   const { subAccountId, subAccount, isAdmin, saPath } = useSubAccount();
   const saved = subAccount?.a2pRegistration ?? null;
   const [draft, setDraft] = useState<A2pDraft>(() => toDraft(saved));
-  const [step, setStep] = useState<number>(saved?.wizardStep ?? 1);
+  const [step, setStep] = useState<number>(() => firstOpenStep(saved?.wizardStep));
   const [ein, setEin] = useState("");
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -109,7 +118,7 @@ export function SubAccountA2pSection() {
     if (!hydrated.current && subAccount) {
       hydrated.current = true;
       setDraft(toDraft(subAccount.a2pRegistration));
-      setStep(subAccount.a2pRegistration?.wizardStep ?? 1);
+      setStep(firstOpenStep(subAccount.a2pRegistration?.wizardStep));
     }
   }, [subAccount]);
 
@@ -338,6 +347,8 @@ export function SubAccountA2pSection() {
     status: "Shows the carriers' real decision once submission is available.",
   };
   let blocked = false;
+  // The header names the first step that isn't finished; the open step matches it.
+  const headerCurrentIndex = Math.max(0, A2P_STEPS.map((st) => statusOf(st.id)).findIndex((st) => st !== "done" && st !== "confirmed"));
   const guided: GuidedSetup = {
     key: "texting",
     name: "Texting",
@@ -385,7 +396,7 @@ export function SubAccountA2pSection() {
             <div className="rounded-lg border bg-background p-3 text-sm">
               <p className="font-medium">No Twilio number is connected to this workspace yet.</p>
               <p className="mt-1 text-muted-foreground">
-                You do not need a Twilio account. AgentStack-managed provisioning is not live yet. For now, connect a number from your own Twilio account under{" "}
+                If you already have a Twilio account, you&apos;ll connect it in the advanced step. If you don&apos;t, use the box above to create one first. AgentStack-managed provisioning is not live yet. For now, connect a number from your own Twilio account under{" "}
                 <Link href={`${saPath("/dashboard/settings")}?tab=messaging#sms`} className="text-primary underline underline-offset-2">Settings → SMS</Link>{" "}
                 (advanced). You can fill in the next steps now either way.
               </p>
@@ -589,12 +600,12 @@ export function SubAccountA2pSection() {
   return (
     <section className="space-y-3" id="a2p">
       <p className="text-sm text-muted-foreground">
-        Carriers require every business that texts customers to register (they call it A2P 10DLC). Your real estate business registers under its own legal identity; AgentStack is only the software. Progress saves as you go.
+        Carriers require every business that texts customers to register . Your real estate business registers under its own legal identity; AgentStack is only the software. Progress saves as you go.
       </p>
       <GuidedSetupCard
         setup={guided}
         defaultExpanded
-        openStep={step - 1}
+        openStep={headerCurrentIndex}
         onOpenStepChange={(i) => setStep(i + 1)}
         renderStepActions={(st) => (st.locked ? null : bodyFor(st.id))}
       />

@@ -52,9 +52,10 @@ describe("Prompt 71 — starter variants and honest meter", () => {
   });
 
   it("never reads 100% while starter content remains, and moves when replaced", () => {
-    const full = { ...artisanLike, priceRanges: "$500k–$2M" };
-    expect(businessProfileCompleteness(full)).toBeLessThan(100);
-    const cleaned = { ...full, brokerageDisclosure: "", testimonials: "", scripts: "", vendors: "", bio: "Real bio.", logoUrl: "" };
+    // The starter disclosure in artisanLike is still present: capped below 100.
+    expect(businessProfileCompleteness({ ...artisanLike, priceRanges: "$500k–$2M" })).toBeLessThan(100);
+    const full = { ...artisanLike, priceRanges: "$500k–$2M", brokerageDisclosure: "Real disclosure text." };
+    const cleaned = { ...full, brokerageDisclosure: "Real disclosure text.", testimonials: "", scripts: "", vendors: "", bio: "Real bio.", logoUrl: "" };
     expect(businessProfileCompleteness(cleaned)).toBe(100);
   });
 });
@@ -67,5 +68,20 @@ describe("Prompt 72 — provenance flag", () => {
   it("an emptied flagged field is not flagged", () => {
     const p = { ...EMPTY_BUSINESS_PROFILE, bio: "", starterFields: ["bio"] };
     expect(templateFields(p)).not.toContain("bio");
+  });
+});
+
+describe("Prompt 73 — one source for meter and persona", () => {
+  it("an empty brokerage disclosure is named and holds the meter below 100", async () => {
+    const { launchEssentialGaps, businessProfileCompleteness } = await import("./compile");
+    const p = { ...EMPTY_BUSINESS_PROFILE, agentName: "Dana", brokerage: "Marr", phone: "203", serviceAreas: "Stamford", services: ["buyers"] as BusinessProfileContent["services"], website: "https://x.test", bio: "Real bio." };
+    expect(launchEssentialGaps(p)).toEqual(["Brokerage disclosure"]);
+    expect(businessProfileCompleteness(p)).toBeLessThan(100);
+  });
+  it("no gaps and 100 when every launch-essential field is real", async () => {
+    const { launchEssentialGaps, businessProfileCompleteness } = await import("./compile");
+    const p = { ...EMPTY_BUSINESS_PROFILE, agentName: "Dana", brokerage: "Marr", phone: "203", serviceAreas: "Stamford", services: ["buyers"] as BusinessProfileContent["services"], website: "https://x.test", bio: "Real bio.", brokerageDisclosure: "Real disclosure." };
+    expect(launchEssentialGaps(p)).toEqual([]);
+    expect(businessProfileCompleteness(p)).toBe(100);
   });
 });
