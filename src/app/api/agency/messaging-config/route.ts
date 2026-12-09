@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { getAdminAuth } from "@/lib/firebase/admin";
 import { emailIsConfigured } from "@/lib/comms/resend";
 import { isDeploymentOperatorEmail } from "@/lib/auth/operator";
+import { platformTwilioStatus } from "@/lib/comms/platform-twilio";
 import type { AgencyRole, MemberStatus } from "@/types";
 
 /**
@@ -42,12 +43,15 @@ export async function GET(request: Request) {
   }
 
   const internal = isDeploymentOperatorEmail(record.email);
+  // Read from env presence only. "Configured" means credentials are set;
+  // provisioning is still unavailable, so the UI must not say it works.
+  const twilio = platformTwilioStatus();
   return NextResponse.json({
     internal,
     sms: {
-      configured: false,
+      configured: twilio.configured,
       fromNumber: null,
-      accountSidMasked: null,
+      accountSidMasked: internal ? twilio.accountSidMasked : null,
       authTokenSet: null,
     },
     email: {

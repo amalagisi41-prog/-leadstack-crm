@@ -109,16 +109,15 @@ export function MessagingSection() {
                 Text messaging
               </span>
               <StatusPill
-                ok={config.sms.configured}
-                label={config.sms.configured ? "Ready" : "Not available"}
+                ok={false}
+                label={config.sms.configured ? "Credentials set" : "Not available"}
               />
             </div>
-            {!config.sms.configured ? (
-              <p className="mt-2 text-[11px] text-muted-foreground">
-                AgentStack-managed provisioning is not live yet. Workspaces
-                can connect their own Twilio number under Settings → SMS.
-              </p>
-            ) : null}
+            <p className="mt-2 text-[11px] text-muted-foreground">
+              AgentStack-managed provisioning is not live yet, so no workspace
+              gets a shared number from here. Workspaces can connect their own
+              Twilio number under Settings → SMS.
+            </p>
 
           </div>
 
