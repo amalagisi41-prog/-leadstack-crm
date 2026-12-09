@@ -20,23 +20,23 @@ interface MessagingConfig {
   };
 }
 
-/** A green/red status pill. */
-function StatusPill({ ok, label }: { ok: boolean; label: string }) {
+/**
+ * A green/red status pill. `neutral` renders grey for a state that is set up
+ * but not live (Prompt 79): never green, never red.
+ */
+function StatusPill({ ok, label, neutral = false }: { ok: boolean; label: string; neutral?: boolean }) {
+  const tone = neutral
+    ? { wrap: "bg-muted text-muted-foreground", dot: "bg-muted-foreground" }
+    : ok
+      ? { wrap: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400", dot: "bg-emerald-500" }
+      : { wrap: "bg-red-500/10 text-red-600 dark:text-red-400", dot: "bg-red-500" };
   return (
     <span
       className={
-        "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium " +
-        (ok
-          ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-          : "bg-red-500/10 text-red-600 dark:text-red-400")
+        "inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-medium " + tone.wrap
       }
     >
-      <span
-        className={
-          "inline-block h-1.5 w-1.5 rounded-full " +
-          (ok ? "bg-emerald-500" : "bg-red-500")
-        }
-      />
+      <span className={"inline-block h-1.5 w-1.5 rounded-full " + tone.dot} />
       {label}
     </span>
   );
@@ -110,6 +110,7 @@ export function MessagingSection() {
               </span>
               <StatusPill
                 ok={false}
+                neutral={config.sms.configured}
                 label={config.sms.configured ? "Credentials set" : "Not available"}
               />
             </div>
