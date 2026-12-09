@@ -1001,14 +1001,14 @@ Every single credential is user-provided. Nothing ships embedded. Store in `.env
 
 Without these two vars, `/api/comms/email/send` returns **503** and the Email button in the contact profile still renders but the send fails cleanly.
 
-### Required for SMS (disables cleanly if missing)
-| Var | Source |
-|---|---|
-| `TWILIO_ACCOUNT_SID` | [console.twilio.com](https://console.twilio.com) dashboard |
-| `TWILIO_AUTH_TOKEN` | same |
-| `TWILIO_FROM_NUMBER` | A phone number owned by the Twilio account (trial or purchased) |
+### Platform Twilio (AgentStack-owned; config read only)
+| Var | Classification | Source |
+|---|---|---|
+| `TWILIO_ACCOUNT_SID` | Config (plain identifier) | Twilio Console → platform account |
+| `TWILIO_API_KEY_SID` | Secret | Twilio Console → Standard API key (first half) |
+| `TWILIO_API_KEY_SECRET` | Secret | Twilio Console → Standard API key (second half) |
 
-Without these three, `/api/comms/sms/send` returns 503. SMS opt-out (STOP/START) also requires the inbound webhook URL configured on the Twilio number — see the Onboarding Guide below.
+There is no auth token variable and no platform sender number (`TWILIO_FROM_NUMBER` is retired). Platform credentials never send customer traffic. [src/lib/comms/platform-twilio.ts](src/lib/comms/platform-twilio.ts) reads them and reports "credentials set" only; subaccount creation, number purchase and sending are not live. Unset variables degrade quietly. Each workspace connects its own Twilio under Settings → SMS, using its own credentials.
 
 ### Required for automations (disables cleanly if missing)
 | Var | Source |
@@ -1354,10 +1354,7 @@ If the user doesn't own a domain yet, they can still test with Resend's sandbox 
 > From the dashboard, copy **Account SID** and **Auth Token**.
 > Under **Phone Numbers → Manage → Active Numbers**, copy your trial or purchased number in E.164 format (`+15551234567`).
 
-Write:
-- `TWILIO_ACCOUNT_SID`
-- `TWILIO_AUTH_TOKEN`
-- `TWILIO_FROM_NUMBER`
+Do not write Twilio values to `.env.local`. Platform Twilio is not used for customer messages, and each workspace connects its own number under Settings → SMS.
 
 **Trial-account caveats:** Twilio trial accounts can only send to verified phone numbers and prepend a "Sent from a Twilio trial account" banner. For real usage, upgrade the account and (in the US) register A2P 10DLC.
 
