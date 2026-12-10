@@ -217,52 +217,65 @@ const LOCATION_READ_MASK = [
 export async function listGoogleLocations(
   accessToken: string
 ): Promise<{ locations: GoogleLocationSummary[] }> {
-  const accountsResponse = await fetch(
-    "https://mybusinessaccountmanagement.googleapis.com/v1/accounts",
-    { headers: { Authorization: `Bearer ${accessToken}` } }
-  );
-  if (!accountsResponse.ok) {
-    throw await googleApiError(accountsResponse, "accounts");
-  }
-  const accountsData = (await accountsResponse.json()) as {
-    accounts?: Array<{ name: string }>;
-  };
-  const accounts = accountsData.accounts ?? [];
-  if (accounts.length === 0) {
+  const accounts = new Set<string>();
+  const accountTokens = new Set<string>();
+  let accountToken: string | undefined;
+  do {
+    const url = new URL("https://mybusinessaccountmanagement.googleapis.com/v1/accounts");
+    url.searchParams.set("pageSize", "20");
+    if (accountToken) url.searchParams.set("pageToken", accountToken);
+    const response = await fetch(url.toString(), { headers: { Authorization: `Bearer ${accessToken}` } });
+    if (!response.ok) throw await googleApiError(response, "accounts");
+    const data = (await response.json()) as { accounts?: Array<{ name: string }>; nextPageToken?: string };
+    for (const account of data.accounts ?? []) accounts.add(account.name);
+    accountToken = data.nextPageToken || undefined;
+    if (accountToken) {
+      if (accountTokens.has(accountToken)) throw new GoogleBusinessError("API_ERROR", "Google repeated an account pagination token. Try again.");
+      accountTokens.add(accountToken);
+    }
+  } while (accountToken);
+  if (accounts.size === 0) {
     throw new GoogleBusinessError("NO_ACCOUNT", "No Google Business Profile account found.");
   }
 
-  const locations: GoogleLocationSummary[] = [];
+  const unique = new Map<string, GoogleLocationSummary>();
   let missingLocationsResource: GoogleBusinessError | null = null;
   for (const account of accounts) {
-    const url =
-      `https://mybusinessbusinessinformation.googleapis.com/v1/${account.name}/locations` +
-      `?readMask=${encodeURIComponent("title,storefrontAddress")}`;
-    const response = await fetch(url, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    if (!response.ok) {
-      // Google can return 404 for an account that is visible to Account
-      // Management but has no Business Information locations. Keep checking
-      // the user's remaining accounts; a later account may contain the GBP.
-      if (response.status === 404) {
-        missingLocationsResource = await googleApiError(response, "locations");
-        continue;
+    const tokens = new Set<string>();
+    let pageToken: string | undefined;
+    do {
+      const url = new URL(`https://mybusinessbusinessinformation.googleapis.com/v1/${account}/locations`);
+      url.searchParams.set("readMask", "name,title,storefrontAddress");
+      url.searchParams.set("pageSize", "100");
+      if (pageToken) url.searchParams.set("pageToken", pageToken);
+      const response = await fetch(url.toString(), { headers: { Authorization: `Bearer ${accessToken}` } });
+      if (!response.ok) {
+        // Preserve the existing exception for an unavailable account's initial list.
+        if (response.status === 404 && !pageToken) {
+          missingLocationsResource = await googleApiError(response, "locations");
+          break;
+        }
+        throw await googleApiError(response, "locations");
       }
-      throw await googleApiError(response, "locations");
-    }
-    const data = (await response.json()) as { locations?: GoogleLocation[] };
-    for (const location of data.locations ?? []) {
-      locations.push({
-        // Business Information v1 uses `locations/{locationId}` as the
-        // resource name for get requests. Older responses/fixtures can still
-        // carry the v4-style `accounts/{accountId}/locations/{locationId}`.
-        name: normalizeGoogleLocationName(location.name),
-        title: location.title || location.displayName || "Untitled business",
-        address: formatAddress(location.storefrontAddress),
-      });
-    }
+      const data = (await response.json()) as { locations?: GoogleLocation[]; nextPageToken?: string };
+      for (const location of data.locations ?? []) {
+        const name = normalizeGoogleLocationName(location.name);
+        if (!unique.has(name)) {
+          unique.set(name, {
+            name,
+            title: location.title || location.displayName || "Untitled business",
+            address: formatAddress(location.storefrontAddress),
+          });
+        }
+      }
+      pageToken = data.nextPageToken || undefined;
+      if (pageToken) {
+        if (tokens.has(pageToken)) throw new GoogleBusinessError("API_ERROR", "Google repeated a location pagination token. Try again.");
+        tokens.add(pageToken);
+      }
+    } while (pageToken);
   }
+  const locations = Array.from(unique.values());
   if (locations.length === 0) {
     if (missingLocationsResource) throw missingLocationsResource;
     throw new GoogleBusinessError("NO_LOCATIONS", "No locations on this Google account.");
