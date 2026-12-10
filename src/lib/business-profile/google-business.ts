@@ -233,6 +233,7 @@ export async function listGoogleLocations(
   }
 
   const locations: GoogleLocationSummary[] = [];
+  let missingLocationsResource: GoogleBusinessError | null = null;
   for (const account of accounts) {
     const url =
       `https://mybusinessbusinessinformation.googleapis.com/v1/${account.name}/locations` +
@@ -241,6 +242,13 @@ export async function listGoogleLocations(
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     if (!response.ok) {
+      // Google can return 404 for an account that is visible to Account
+      // Management but has no Business Information locations. Keep checking
+      // the user's remaining accounts; a later account may contain the GBP.
+      if (response.status === 404) {
+        missingLocationsResource = await googleApiError(response, "locations");
+        continue;
+      }
       throw await googleApiError(response, "locations");
     }
     const data = (await response.json()) as { locations?: GoogleLocation[] };
@@ -253,6 +261,7 @@ export async function listGoogleLocations(
     }
   }
   if (locations.length === 0) {
+    if (missingLocationsResource) throw missingLocationsResource;
     throw new GoogleBusinessError("NO_LOCATIONS", "No locations on this Google account.");
   }
   return { locations };
@@ -336,6 +345,8 @@ async function googleApiError(
     ? " Google has rate-limited this connection. Wait a few minutes and try again."
     : approval
       ? " The Google Cloud project behind this deployment may not be approved for the Business Profile APIs yet (a separate, manual Google review: https://developers.google.com/my-business/content/prereqs)."
+      : response.status === 404 && step === "locations"
+        ? " The project may be approved but the My Business Business Information API still needs to be enabled in Google Cloud Console; confirm it is enabled for project 475530403142, then retry."
       : " Try again in a few minutes.";
   return new GoogleBusinessError(
     "API_ERROR",
