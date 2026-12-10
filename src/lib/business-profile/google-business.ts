@@ -254,7 +254,10 @@ export async function listGoogleLocations(
     const data = (await response.json()) as { locations?: GoogleLocation[] };
     for (const location of data.locations ?? []) {
       locations.push({
-        name: location.name,
+        // Business Information v1 uses `locations/{locationId}` as the
+        // resource name for get requests. Older responses/fixtures can still
+        // carry the v4-style `accounts/{accountId}/locations/{locationId}`.
+        name: normalizeGoogleLocationName(location.name),
         title: location.title || location.displayName || "Untitled business",
         address: formatAddress(location.storefrontAddress),
       });
@@ -273,7 +276,7 @@ export async function fetchGoogleLocationProfile(
   locationName: string
 ): Promise<GoogleBusinessProfile> {
   const response = await fetch(
-    `https://mybusinessbusinessinformation.googleapis.com/v1/${locationName}` +
+    `https://mybusinessbusinessinformation.googleapis.com/v1/${normalizeGoogleLocationName(locationName)}` +
       `?readMask=${encodeURIComponent(LOCATION_READ_MASK)}`,
     { headers: { Authorization: `Bearer ${accessToken}` } }
   );
@@ -282,6 +285,12 @@ export async function fetchGoogleLocationProfile(
   }
   const location = (await response.json()) as GoogleLocation;
   return extractGoogleProfile(location);
+}
+
+/** Business Information v1 reads locations by their canonical resource name. */
+export function normalizeGoogleLocationName(name: string): string {
+  const match = name.match(/(?:^|\/)locations\/([^/]+)$/);
+  return match ? `locations/${match[1]}` : name;
 }
 
 /** Trade a stored refresh token for a fresh access token. */

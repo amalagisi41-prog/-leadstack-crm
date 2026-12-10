@@ -10,6 +10,7 @@ import {
   fetchGoogleLocationProfile,
   fetchGoogleUserInfo,
   listGoogleLocations,
+  normalizeGoogleLocationName,
   refreshGoogleAccessToken,
 } from "@/lib/business-profile/google-business";
 import {
@@ -123,7 +124,7 @@ export async function GET(
   }
   try {
     const accessToken = await refreshGoogleAccessToken(stored.refreshToken, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET);
-    const target = locationName ?? stored.marker.locationName;
+    const target = normalizeGoogleLocationName(locationName ?? stored.marker.locationName);
     if (!target) {
       const { locations } = await listGoogleLocations(accessToken);
       return NextResponse.json({ success: true, mode: "pick", accountEmail: stored.marker.accountEmail, locations });
@@ -150,7 +151,8 @@ export async function GET(
 /** The location title for a chosen location: the listing is the only source for it. */
 async function listTitle(accessToken: string, name: string): Promise<string> {
   const { locations } = await listGoogleLocations(accessToken);
-  return locations.find((l) => l.name === name)?.title ?? "";
+  const target = normalizeGoogleLocationName(name);
+  return locations.find((l) => normalizeGoogleLocationName(l.name) === target)?.title ?? "";
 }
 
 function googleErrorResponse(id: string, error: unknown, accountEmail: string) {
