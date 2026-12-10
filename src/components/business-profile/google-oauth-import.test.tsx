@@ -29,7 +29,10 @@ function mockFetch(responses: Array<{ status?: number; body: unknown }>) {
   const queue = [...responses];
   return vi.fn(async () => {
     const next = queue.shift() ?? { body: {} };
-    return new Response(JSON.stringify(next.body), { status: next.status ?? 200 });
+    return new Response(JSON.stringify(next.body), {
+      status: next.status ?? 200,
+      headers: { "content-type": "application/json" },
+    });
   });
 }
 

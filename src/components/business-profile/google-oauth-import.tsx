@@ -61,6 +61,31 @@ interface GoogleOAuthImportProps {
   refreshLabel?: string;
 }
 
+/**
+ * Read the import reply, and fail with the HTTP status when the reply is not
+ * our JSON (an HTML redirect or error page from the platform never reached the
+ * import route, so the server has nothing to log).
+ */
+async function readImportReply(res: Response): Promise<ImportResponse> {
+  const type = res.headers.get("content-type") ?? "";
+  if (!type.includes("application/json")) {
+    throw new ImportTransportError(res.status, type || "no content type");
+  }
+  return (await res.json()) as ImportResponse;
+}
+
+class ImportTransportError extends Error {
+  constructor(readonly status: number, readonly contentType: string) {
+    super(`HTTP ${status}, ${contentType}`);
+  }
+}
+
+function describeFailure(error: unknown): string {
+  if (error instanceof ImportTransportError) return error.message;
+  if (error instanceof Error) return error.name;
+  return "unknown error";
+}
+
 export function GoogleOAuthImport({ onProfileImported, currentProfile = {}, refreshLabel }: GoogleOAuthImportProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -124,15 +149,15 @@ export function GoogleOAuthImport({ onProfileImported, currentProfile = {}, refr
       setBusy(true);
       try {
         const res = await fetch(`${base}?code=${encodeURIComponent(code)}&state=${encodeURIComponent(state)}`, { cache: "no-store" });
-        const data = (await res.json()) as ImportResponse;
+        const data = await readImportReply(res);
         if (res.ok && data.success) {
           openResult(data);
           await loadStatus();
         } else {
           reportError(data, "Couldn't import from Google this time. Try again.");
         }
-      } catch {
-        toast.error("Couldn't reach Google just now. Try again in a few minutes.");
+      } catch (error) {
+        toast.error(`Couldn't reach Google just now (${describeFailure(error)}). Try again in a few minutes.`);
       } finally {
         setBusy(false);
         router.replace(window.location.pathname);
@@ -145,15 +170,15 @@ export function GoogleOAuthImport({ onProfileImported, currentProfile = {}, refr
     setBusy(true);
     try {
       const res = await fetch(url, { cache: "no-store" });
-      const data = (await res.json()) as ImportResponse;
+      const data = await readImportReply(res);
       if (res.ok && data.success) {
         openResult(data);
         await loadStatus();
       } else {
         reportError(data, failure);
       }
-    } catch {
-      toast.error(failure);
+    } catch (error) {
+      toast.error(`${failure} (${describeFailure(error)})`);
     } finally {
       setBusy(false);
     }
