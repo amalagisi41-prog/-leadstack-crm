@@ -100,8 +100,8 @@ export async function GET(
       if (choice.mode === "pick") {
         return NextResponse.json({ success: true, mode: "pick", accountEmail, locations: choice.locations });
       }
-      await setGoogleLocation(id, { name: choice.location.name, title: choice.location.title });
       const profile = await fetchGoogleLocationProfile(tokens.accessToken, choice.location.name);
+      await setGoogleLocation(id, { name: choice.location.name, title: choice.location.title });
       const mapped = mapGoogleProfileToBlueprint(profile, person);
       return NextResponse.json({
         success: true,
@@ -129,9 +129,20 @@ export async function GET(
       const { locations } = await listGoogleLocations(accessToken);
       return NextResponse.json({ success: true, mode: "pick", accountEmail: stored.marker.accountEmail, locations });
     }
+    let title = stored.marker.locationTitle;
+    if (locationName !== null) {
+      if (!/^locations\/[^/?#]+$/.test(target)) {
+        return fail(id, 400, "INVALID_LOCATION", "Choose a valid Google business location.");
+      }
+      const { locations } = await listGoogleLocations(accessToken);
+      const selected = locations.find((l) => normalizeGoogleLocationName(l.name) === target);
+      if (!selected) {
+        return fail(id, 400, "INVALID_LOCATION", "This location is not available to the connected Google account. Choose another location.");
+      }
+      title = selected.title;
+    }
     const person = await fetchGoogleUserInfo(accessToken);
     const profile = await fetchGoogleLocationProfile(accessToken, target);
-    const title = locationName ? (await listTitle(accessToken, target)) : stored.marker.locationTitle;
     await setGoogleLocation(id, { name: target, title });
     const mapped = mapGoogleProfileToBlueprint(profile, person);
     return NextResponse.json({
@@ -146,13 +157,6 @@ export async function GET(
   } catch (error) {
     return googleErrorResponse(id, error, stored.marker.accountEmail);
   }
-}
-
-/** The location title for a chosen location: the listing is the only source for it. */
-async function listTitle(accessToken: string, name: string): Promise<string> {
-  const { locations } = await listGoogleLocations(accessToken);
-  const target = normalizeGoogleLocationName(name);
-  return locations.find((l) => normalizeGoogleLocationName(l.name) === target)?.title ?? "";
 }
 
 function googleErrorResponse(id: string, error: unknown, accountEmail: string) {
