@@ -98,6 +98,24 @@ afterEach(() => {
 });
 
 describe("POST business-profile/import", () => {
+  it("omits a company name from the individual agent field", async () => {
+    vi.mocked(readPublicPageContent).mockResolvedValueOnce(pageOf("Artisan Home Network"));
+    vi.mocked(callAi).mockResolvedValueOnce({
+      text: "agentName=Artisan Home Network\nphone=9786222360",
+      promptTokens: 0,
+      completionTokens: 0,
+      totalTokens: 0,
+      model: "test",
+    });
+    const response = await POST(
+      makeRequest({ url: "https://www.artisanhomenetwork.com/", platform: "website" }),
+      ctx,
+    );
+    const body = await response.json();
+    expect(response.status).toBe(200);
+    expect(body.profile.agentName).toBe("");
+    expect(body.importedProfile.agentName).toBe("");
+  });
   it("passes the diagnosed reason and next step straight through", async () => {
     vi.mocked(readPublicPageContent).mockRejectedValueOnce(
       new PageReadError(

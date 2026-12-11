@@ -85,6 +85,16 @@ describe("parsing what the page declares", () => {
     expect(profile.serviceAreas).toBe("Stamford, Norwalk, Fairfield");
   });
 
+  it("treats a company named RealEstateAgent as a business, not a person", () => {
+    const profile = extractStructuredProfile({
+      raw: `<script type="application/ld+json">{"@type":"RealEstateAgent","name":"Artisan Home Network","telephone":"9786222360"}</script>`,
+      kind: "html",
+      url: "https://www.artisanhomenetwork.com/",
+    });
+    expect(profile.agentName).toBeUndefined();
+    expect(profile.brokerage).toBe("Artisan Home Network");
+  });
+
   it("survives one broken JSON-LD block without losing the others", () => {
     // Analytics vendors ship malformed blocks routinely; one bad script must
     // not cost the page its real declaration.
