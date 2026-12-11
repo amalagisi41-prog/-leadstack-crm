@@ -2,10 +2,11 @@
 /**
  * CRM delivery.
  *
- *  - AgentStack (native): Public API v1 — creates a Contact, then a follow-up
- *    Task carrying the full qualification. Every call sends an
- *    Idempotency-Key derived from the lead id, so a retry can never create a
- *    second contact or task.
+ *  - AgentStack (native): Public API v1 — creates a Contact (standard fields,
+ *    tags and every funnel answer as custom fields), a pipeline Deal and a
+ *    follow-up Task carrying the full qualification + consent record. Each
+ *    step is saved as it succeeds and sends an Idempotency-Key derived from
+ *    the lead id, so a retry resumes where it stopped and never duplicates.
  *  - Generic webhook: signed JSON POST for any other CRM / Zapier / Make / n8n.
  *
  * Credentials are read from `.env` on the server only — never sent to the browser.
@@ -42,16 +43,59 @@ function crm_task_due(string $classification): string
     return gmdate('Y-m-d\TH:i:s\Z', time() + $mins * 60);
 }
 
+/**
+ * Every funnel answer as an AgentStack custom field. AgentStack ignores keys
+ * with no matching definition, so these land on the contact as soon as the
+ * workspace defines them (Settings → Custom Fields; keys in README).
+ */
+function crm_custom_fields(array $l): array
+{
+    return array_filter([
+        'lead_reference' => $l['reference'],
+        'lead_classification' => ucfirst((string) $l['classification']),
+        'property_type' => lead_label('property_type', $l['property_type']),
+        'bedrooms' => lead_label('bedrooms', $l['bedrooms']),
+        'bathrooms' => lead_label('bathrooms', $l['bathrooms']),
+        'square_feet' => $l['square_feet'] !== null ? (int) $l['square_feet'] : null,
+        'occupancy' => lead_label('occupancy', $l['occupancy']),
+        'property_condition' => lead_label('condition', $l['property_condition']),
+        'selling_timeline' => lead_label('timeline', $l['timeline']),
+        'motivation' => lead_label('motivation', $l['motivation']),
+        'preferred_contact' => lead_label('preferred_contact', $l['preferred_contact']),
+        'sms_consent' => (bool) $l['consent_sms'],
+        'utm_source' => $l['utm_source'],
+        'utm_medium' => $l['utm_medium'],
+        'utm_campaign' => $l['utm_campaign'],
+    ], static fn ($v) => $v !== null && $v !== '');
+}
+
+function crm_deal_priority(string $classification): string
+{
+    return match ($classification) { 'hot' => 'high', 'warm' => 'medium', default => 'low' };
+}
+
+/** One AgentStack POST; returns [id|null, errorResult|null]. */
+function crm_agentstack_post(string $path, array $body, string $idemKey, string $object, array $state): array
+{
+    $res = http_post_json(rtrim((string) cfg('crm.agentstack_base_url'), '/') . $path, $body,
+        ['Authorization: Bearer ' . cfg('crm.agentstack_api_key'), 'Idempotency-Key: ' . $idemKey], (int) cfg('crm.timeout'));
+    $data = json_decode($res['body'], true);
+    $id = $data[$object]['id'] ?? null;
+    if ($res['status'] >= 200 && $res['status'] < 300 && $id) return [$id, null, $res['status']];
+    $msg = is_array($data) ? ($data['error']['message'] ?? '') : '';
+    return [null, ['ok' => false, 'retryable' => crm_retryable_status($res['status']),
+        'error' => "$object create HTTP {$res['status']}: " . mb_substr($msg ?: ($res['error'] ?: $res['body']), 0, 300),
+        'state' => $state], $res['status']];
+}
+
 function crm_deliver_agentstack(array $l, array $state): array
 {
-    $base = (string) cfg('crm.agentstack_base_url');
-    $key = (string) cfg('crm.agentstack_api_key');
-    if ($base === '' || $key === '') {
+    if ((string) cfg('crm.agentstack_base_url') === '' || (string) cfg('crm.agentstack_api_key') === '') {
         return ['ok' => false, 'retryable' => false, 'error' => 'AgentStack is not configured (AGENTSTACK_BASE_URL / AGENTSTACK_API_KEY).', 'state' => $state];
     }
-    $timeout = (int) cfg('crm.timeout');
-    $auth = 'Authorization: Bearer ' . $key;
+    $idem = 'aco-' . $l['id'];
 
+    // 1. Contact
     if (empty($state['contact_id'])) {
         $body = [
             'name' => $l['first_name'] . ' ' . $l['last_name'],
@@ -62,34 +106,51 @@ function crm_deliver_agentstack(array $l, array $state): array
             'tags' => crm_lead_tags($l),
         ];
         if (cfg('crm.agentstack_pipeline_stage')) $body['pipeline_stage'] = cfg('crm.agentstack_pipeline_stage');
-        $res = http_post_json($base . '/api/v1/contacts', $body, [$auth, 'Idempotency-Key: aco-' . $l['id'] . '-contact'], $timeout);
-        $data = json_decode($res['body'], true);
-        $contactId = $data['contact']['id'] ?? null;
-        if ($res['status'] < 200 || $res['status'] >= 300 || !$contactId) {
-            return ['ok' => false, 'retryable' => crm_retryable_status($res['status']),
-                'error' => 'contact create HTTP ' . $res['status'] . ': ' . mb_substr($data['error']['message'] ?? $res['error'] ?: $res['body'], 0, 300), 'state' => $state];
+        $withCf = cfg('crm.agentstack_custom_fields') && empty($state['custom_fields_rejected']);
+        [$id, $err, $status] = crm_agentstack_post('/api/v1/contacts', $withCf ? $body + ['custom_fields' => crm_custom_fields($l)] : $body,
+            $idem . ($withCf ? '-contact' : '-contact-basic'), 'contact', $state);
+        if (!$id && $withCf && $status === 400) {
+            // A workspace field defined with an incompatible type (or a required
+            // field we don't collect) rejects the whole contact. Keep the lead
+            // flowing without custom fields; the task notes still carry everything.
+            $state['custom_fields_rejected'] = mb_substr((string) $err['error'], 0, 300);
+            log_event('warning', 'agentstack_custom_fields_rejected', ['lead' => $l['id'], 'error' => $state['custom_fields_rejected']]);
+            [$id, $err] = crm_agentstack_post('/api/v1/contacts', $body, $idem . '-contact-basic', 'contact', $state);
         }
-        $state['contact_id'] = $contactId;
+        if (!$id) return $err;
+        $state['contact_id'] = $id;
     }
 
+    // 2. Pipeline deal
+    if (cfg('crm.agentstack_create_deal') && empty($state['deal_id'])) {
+        $street = $l['street'] . ', ' . $l['city'];
+        [$id, $err] = crm_agentstack_post('/api/v1/deals', [
+            'title' => mb_substr('Cash offer — ' . $street, 0, 200),
+            'value' => max(0, (int) cfg('crm.agentstack_deal_value')),
+            'currency' => 'USD',
+            'contact_id' => $state['contact_id'],
+            'stage' => (string) cfg('crm.agentstack_deal_stage', 'new'),
+            'priority' => crm_deal_priority((string) $l['classification']),
+        ], $idem . '-deal', 'deal', $state);
+        if (!$id) return $err;
+        $state['deal_id'] = $id;
+    }
+
+    // 3. Follow-up task with the full qualification + consent record
     if (cfg('crm.agentstack_create_task') && empty($state['task_id'])) {
-        $title = sprintf('Cash offer lead (%s) — %s %s, %s', strtoupper($l['classification']), $l['first_name'], $l['last_name'], $l['city']);
-        $res = http_post_json($base . '/api/v1/tasks', [
+        $title = sprintf('Cash offer lead (%s) — %s %s, %s', strtoupper((string) $l['classification']), $l['first_name'], $l['last_name'], $l['city']);
+        [$id, $err] = crm_agentstack_post('/api/v1/tasks', [
             'title' => mb_substr($title, 0, 200),
             'notes' => mb_substr(lead_summary_text($l), 0, 5000),
-            'due_at' => crm_task_due($l['classification']),
+            'due_at' => crm_task_due((string) $l['classification']),
             'contact_id' => $state['contact_id'],
-        ], [$auth, 'Idempotency-Key: aco-' . $l['id'] . '-task'], $timeout);
-        $data = json_decode($res['body'], true);
-        $taskId = $data['task']['id'] ?? null;
-        if ($res['status'] < 200 || $res['status'] >= 300 || !$taskId) {
-            return ['ok' => false, 'retryable' => crm_retryable_status($res['status']),
-                'error' => 'task create HTTP ' . $res['status'] . ': ' . mb_substr($data['error']['message'] ?? $res['error'] ?: $res['body'], 0, 300), 'state' => $state];
-        }
-        $state['task_id'] = $taskId;
+        ], $idem . '-task', 'task', $state);
+        if (!$id) return $err;
+        $state['task_id'] = $id;
     }
 
-    return ['ok' => true, 'ref' => 'contact:' . $state['contact_id'], 'state' => $state];
+    $ref = 'contact:' . $state['contact_id'] . (!empty($state['deal_id']) ? ' deal:' . $state['deal_id'] : '') . (!empty($state['task_id']) ? ' task:' . $state['task_id'] : '');
+    return ['ok' => true, 'ref' => $ref, 'state' => $state];
 }
 
 /** Payload for the generic webhook. Excludes internal hashes and tokens. */

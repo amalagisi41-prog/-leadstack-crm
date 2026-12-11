@@ -120,11 +120,15 @@ function aco_build_config(string $root): array
 
         'crm' => [
             // agentstack | webhook | both | none
-            'mode' => aco_env('CRM_MODE', 'none'),
+            'mode' => aco_env('CRM_MODE', aco_env('AGENTSTACK_API_KEY') ? 'agentstack' : 'none'),
             'agentstack_base_url' => rtrim((string) aco_env('AGENTSTACK_BASE_URL', ''), '/'),
             'agentstack_api_key' => aco_env('AGENTSTACK_API_KEY'),
             'agentstack_pipeline_stage' => aco_env('AGENTSTACK_PIPELINE_STAGE'),
             'agentstack_create_task' => aco_env_bool('AGENTSTACK_CREATE_TASK', true),
+            'agentstack_create_deal' => aco_env_bool('AGENTSTACK_CREATE_DEAL', true),
+            'agentstack_deal_stage' => aco_env('AGENTSTACK_DEAL_STAGE', 'new'),
+            'agentstack_deal_value' => aco_env_int('AGENTSTACK_DEAL_VALUE', 0),
+            'agentstack_custom_fields' => aco_env_bool('AGENTSTACK_CUSTOM_FIELDS', true),
             'webhook_url' => aco_env('CRM_WEBHOOK_URL'),
             'webhook_secret' => aco_env('CRM_WEBHOOK_SECRET'),
             'timeout' => aco_env_int('CRM_TIMEOUT_SECONDS', 8),

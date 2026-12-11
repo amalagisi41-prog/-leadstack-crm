@@ -23,7 +23,7 @@ Plain PHP 8.1+ with no build step and no framework, so it runs on Hostinger shar
 | Privacy Policy and Terms **drafts** | `app/views/privacy.php`, `app/views/terms.php` |
 | SEO: canonical, OG tags, JSON-LD, sitemap, robots | `index.php`, `app/views/layout.php` |
 | Consent-aware GA4, Google Ads and Meta Pixel | `assets/js/consent.js` |
-| Automated tests (89 checks) | `tests/run.php` |
+| Automated tests (93 checks) | `tests/run.php` |
 
 ## How a lead flows
 
@@ -80,7 +80,7 @@ Everything is configured in `.env`, and every key is documented in `.env.example
 | Contact / brand | `CONTACT_PHONE`, `CONTACT_EMAIL`, `CONTACT_HOURS`, `CONTACT_ADDRESS`, `SCHEDULING_URL`, `HERO_IMAGE_URL`, `OG_IMAGE_URL` |
 | Licensing | `LICENSEE_NAME`, `LICENSE_NUMBERS`, `BROKERAGE_NAME`, `BROKERAGE_ADDRESS`, `BROKERAGE_PHONE`, `SHOW_EQUAL_HOUSING` |
 | Legal | `LEGAL_ENTITY_NAME`, `GOVERNING_STATE`, `LEGAL_EFFECTIVE_DATE`, `PRIVACY_EMAIL`, `LEGAL_REVIEWED` |
-| CRM | `CRM_MODE` (`none` \| `agentstack` \| `webhook` \| `both`), `AGENTSTACK_*`, `CRM_WEBHOOK_URL`, `CRM_WEBHOOK_SECRET` |
+| CRM | `CRM_MODE` (`agentstack` default when a key is set \| `webhook` \| `both` \| `none`), `AGENTSTACK_API_KEY`, `AGENTSTACK_CREATE_DEAL`, `AGENTSTACK_DEAL_STAGE`, `AGENTSTACK_DEAL_VALUE`, `AGENTSTACK_CREATE_TASK`, `AGENTSTACK_CUSTOM_FIELDS`, `CRM_WEBHOOK_URL`, `CRM_WEBHOOK_SECRET` |
 | Email | `MAIL_TRANSPORT` (`none` \| `resend` \| `smtp` \| `mail`), `MAIL_FROM`, `NOTIFY_EMAILS`, `SMTP_*`, `RESEND_API_KEY` |
 | Leads / admin | `DEFAULT_ASSIGNED_REP`, `LEAD_SOURCE_LABEL`, `ADMIN_USER`, `ADMIN_PASSWORD_HASH` |
 | Spam | `MIN_FORM_SECONDS`, `RATE_LIMIT_10MIN`, `RATE_LIMIT_DAY`, `TURNSTILE_*`, `TRUST_PROXY_HEADERS` |
@@ -91,20 +91,42 @@ Everything is configured in `.env`, and every key is documented in `.env.example
 
 ### CRM: AgentStack
 
-1. In AgentStack, the **agency owner** turns on **API access** for the sub-account (Agency → Sub-accounts → Manage → API access). Keys are refused while this gate is off.
-2. The sub-account admin creates a live key: Settings → API Keys.
-3. In `.env`:
-   ```
-   CRM_MODE=agentstack
-   AGENTSTACK_BASE_URL=https://agentstackcrm.app
-   AGENTSTACK_API_KEY=lsk_live_…
-   AGENTSTACK_PIPELINE_STAGE=        # optional, must match a stage name
-   ```
+AgentStack is the default destination. Every saved lead produces three linked records, in order:
 
-Each lead creates a **contact** and a linked follow-up **task**:
-- **Contact:** name, email, E.164 phone, property address, source, plus tags for the classification, timeline, condition, motivation, occupancy, SMS consent and campaign.
-- **Task:** the full lead summary in its notes. It is due in 15 min (hot), 4 h (warm) or 1 day (nurture).
-- Both calls use `Idempotency-Key` headers, so retries never create duplicates.
+| Record | What it carries |
+|---|---|
+| **Contact** | Name, email, E.164 phone, property address, source (site + UTM source/medium), tags, and every funnel answer as custom fields. |
+| **Deal** (Pipeline) | "Cash offer — {street, town}", stage `new` (configurable), priority by urgency (Hot → high, Warm → medium, Nurture → low), value `AGENTSTACK_DEAL_VALUE` (default 0). |
+| **Task** | Due in 15 min (Hot), 4 h (Warm) or 1 day (Nurture). Notes hold the full qualification, attribution and consent record. |
+
+**Setup**
+
+1. The **agency owner** turns on **API access** for the sub-account: Agency → Sub-accounts → Manage → API access. Keys are refused while this gate is off.
+2. The sub-account admin creates a live key with the **admin** scope: Settings → API Keys. A `forms-ingest` key is refused by the contacts, deals and tasks endpoints.
+3. In `.env`, set `AGENTSTACK_API_KEY=lsk_live_…`. `CRM_MODE` defaults to `agentstack` once a key is present. Use an `lsk_test_…` key first to try it without touching live data.
+4. Optional but recommended: create these **contact custom fields** (Settings → Custom Fields) so each answer shows on the contact record. Until a key exists, AgentStack ignores it; nothing breaks.
+
+| Key | Type |
+|---|---|
+| `lead_reference` | Text |
+| `lead_classification` | Text (Hot / Warm / Nurture) |
+| `property_type`, `bedrooms`, `bathrooms`, `occupancy`, `property_condition`, `selling_timeline`, `motivation`, `preferred_contact` | Text |
+| `square_feet` | Number |
+| `sms_consent` | Checkbox |
+| `utm_source`, `utm_medium`, `utm_campaign` | Text |
+
+**Delivery behaviour**
+
+- Each step is saved as it succeeds and uses its own `Idempotency-Key`. A retry picks up at the step that failed and never creates a second contact, deal or task.
+- If a custom field is defined with an incompatible type (for example, `square_feet` as a dropdown), AgentStack rejects the contact. In that case the site re-sends it without custom fields, so the lead still arrives, and logs a warning. The task notes always carry every answer.
+- `/admin` shows each lead's AgentStack contact, deal and task IDs, or the exact error and a Retry button.
+
+**Two current AgentStack platform limits**
+
+These are in AgentStack itself, not this site.
+
+1. **Automations.** Contacts created through the public contacts API do not start AgentStack Workflows (`contact.created`); only hosted forms and the forms-ingest endpoint fire them. Until the platform fires workflows for API contacts, the follow-up task is the alert. Optionally, keep `MAIL_TRANSPORT` set for an instant email.
+2. **SMS consent.** The API cannot mark a contact as SMS-opted-out. A lead who did not consent to texts arrives with the tag `no-sms-consent` and the custom field `sms_consent = false`. Any AgentStack SMS workflow or broadcast must exclude that tag.
 
 ### CRM: webhook (Zapier, Make, n8n, any CRM)
 
@@ -161,7 +183,7 @@ php tests/run.php --unit   # unit only
 The integration tests boot the real app with `php -S` and a mock AgentStack/webhook receiver (`tests/mock-crm.php`). They verify:
 - every page and internal link
 - the submit → thank-you flow and replay idempotency
-- AgentStack contact + task payloads and headers
+- AgentStack contact, deal and task payloads, headers, and the custom-field fallback
 - webhook signature
 - duplicate flagging and classification
 - honeypot, too-fast, forged-token, cross-origin and validation rejections
@@ -180,7 +202,7 @@ The integration tests boot the real app with `php -S` and a mock AgentStack/webh
 - [ ] Submit → thank-you page shows a confirmation number, the property and the contact method.
 - [ ] Opening `/thank-you` in a private window shows the "couldn't find a recent request" state, not a fake confirmation.
 - [ ] The lead appears in `/admin` with the right classification, consent record and UTMs (test with `?utm_source=test&utm_campaign=launch`).
-- [ ] The lead reaches AgentStack (contact + task) and/or the webhook. Notification email arrives.
+- [ ] The lead reaches AgentStack: contact (with tags + custom fields), deal in the Pipeline's New column, and a task due per urgency. Notification email arrives if configured.
 - [ ] Temporarily break the CRM key → the lead still saves, `/admin` shows the failed job; fix the key → **Retry** delivers it.
 - [ ] Cron job runs (`/admin` → "Run deliveries now" shows the same result).
 - [ ] Submitting the same address again is flagged as a duplicate.

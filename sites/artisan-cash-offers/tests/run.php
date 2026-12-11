@@ -243,7 +243,7 @@ check('retry with same key replays (no duplicate lead)', $r['status'] === 200 &&
 $events = [];
 for ($i = 0; $i < 40; $i++) {
     $events = array_map(fn ($l) => json_decode($l, true), array_filter(explode("\n", (string) file_get_contents($MOCK_LOG))));
-    if (count($events) >= 3) break;
+    if (count($events) >= 4) break;
     usleep(150000);
 }
 $byPath = [];
@@ -258,6 +258,14 @@ $cb = json_decode($contact['body'] ?? '{}', true);
 check('contact body has name/email/E.164 phone/address/tags',
     ($cb['email'] ?? '') === 'seller@example.com' && ($cb['phone'] ?? '') === '+18604127788'
     && str_contains($cb['address'] ?? '', 'Stamford') && in_array('cash-offer-lead', $cb['tags'] ?? [], true), $contact['body'] ?? '');
+check('contact carries funnel answers as custom fields', ($cb['custom_fields']['lead_reference'] ?? '') === $ref
+    && ($cb['custom_fields']['property_condition'] ?? '') === 'Needs minor repairs' && ($cb['custom_fields']['square_feet'] ?? null) === 1850
+    && ($cb['custom_fields']['sms_consent'] ?? null) === false);
+$deal = $byPath['/api/v1/deals'][0] ?? null;
+$db_ = json_decode($deal['body'] ?? '{}', true);
+check('AgentStack pipeline deal created (stage new, high priority, linked)', ($db_['contact_id'] ?? '') === 'ct_test_1'
+    && ($db_['stage'] ?? '') === 'new' && ($db_['priority'] ?? '') === 'high' && ($db_['currency'] ?? '') === 'USD'
+    && str_contains($db_['title'] ?? '', '12 Oak Street') && ($deal['headers']['idempotency-key'] ?? '') !== ($contact['headers']['idempotency-key'] ?? ''), $deal['body'] ?? 'no deal');
 $tb = json_decode($task['body'] ?? '{}', true);
 check('AgentStack follow-up task linked to contact', ($tb['contact_id'] ?? '') === 'ct_test_1' && str_contains($tb['title'] ?? '', 'HOT'));
 check('webhook delivered', $hook !== null);
@@ -271,6 +279,7 @@ if ($hook) {
 }
 $pdo = new PDO("sqlite:$TMP/app.sqlite");
 $jobs = $pdo->query("SELECT kind, status FROM jobs")->fetchAll(PDO::FETCH_KEY_PAIR);
+check('job records contact, deal and task ids', str_contains((string) $pdo->query("SELECT result_ref FROM jobs WHERE kind='crm_agentstack'")->fetchColumn(), 'deal:dl_test_1'));
 check('delivery jobs marked done', ($jobs['crm_agentstack'] ?? '') === 'done' && ($jobs['crm_webhook'] ?? '') === 'done', json_encode($jobs));
 
 // Rejections
@@ -297,9 +306,16 @@ check('second request for same property saved', $r['status'] === 201);
 $dup = $pdo->query("SELECT duplicate_of FROM leads WHERE email = 'second@example.com'")->fetchColumn();
 check('second request flagged as duplicate', is_string($dup) && $dup !== '');
 $r = http('POST', "$base/api/lead", valid_payload(['submission_key' => 'int-key-00000000008', 'form_token' => $token,
-    'street' => '9 Elm Avenue', 'phone' => '(203) 410-2233', 'email' => 'third@example.com', 'timeline' => 'exploring']));
+    'street' => '9 Elm Avenue', 'phone' => '(203) 410-2233', 'email' => 'cfreject-third@example.com', 'timeline' => 'exploring']));
 check('third lead saved', $r['status'] === 201);
-check('exploring lead classified nurture', $pdo->query("SELECT classification FROM leads WHERE email = 'third@example.com'")->fetchColumn() === 'nurture');
+check('exploring lead classified nurture', $pdo->query("SELECT classification FROM leads WHERE email = 'cfreject-third@example.com'")->fetchColumn() === 'nurture');
+$tries = []; for ($i = 0; $i < 40; $i++) {
+    $tries = array_values(array_filter(array_map(fn ($x) => json_decode($x, true), array_filter(explode("\n", (string) file_get_contents($MOCK_LOG)))),
+        fn ($e) => $e['path'] === '/api/v1/contacts' && str_contains($e['body'], 'cfreject')));
+    if (count($tries) >= 2) break; usleep(150000);
+}
+check('custom-field rejection falls back to a basic contact', count($tries) === 2
+    && str_contains($tries[0]['body'], 'custom_fields') && !str_contains($tries[1]['body'], 'custom_fields'));
 $r = http('POST', "$base/api/lead", valid_payload(['submission_key' => 'int-key-00000000009', 'form_token' => $token, 'email' => 'fourth@example.com']));
 check('fourth request in window → 429', $r['status'] === 429 && stripos($r['head'], 'Retry-After') !== false);
 check('rejected requests saved nothing', (int) $pdo->query('SELECT COUNT(*) FROM leads')->fetchColumn() === 3);

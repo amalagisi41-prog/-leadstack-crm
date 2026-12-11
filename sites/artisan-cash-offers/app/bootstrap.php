@@ -50,6 +50,13 @@ function aco_config_problems(): array
     if (in_array($mode, ['agentstack', 'both'], true) && (!cfg('crm.agentstack_base_url') || !cfg('crm.agentstack_api_key'))) {
         $p[] = 'CRM_MODE needs AGENTSTACK_BASE_URL and AGENTSTACK_API_KEY.';
     }
+    if (in_array($mode, ['agentstack', 'both'], true) && cfg('crm.agentstack_create_deal')
+        && !in_array(cfg('crm.agentstack_deal_stage'), ['new', 'contacted', 'qualified', 'proposal', 'won', 'lost'], true)) {
+        $p[] = 'AGENTSTACK_DEAL_STAGE must be one of: new, contacted, qualified, proposal, won, lost.';
+    }
+    if (!in_array($mode, ['agentstack', 'both'], true)) {
+        $p[] = 'AgentStack is not connected — leads are stored on this site only. Set AGENTSTACK_API_KEY (and CRM_MODE=agentstack).';
+    }
     if (in_array($mode, ['webhook', 'both'], true) && !cfg('crm.webhook_url')) {
         $p[] = 'CRM_MODE needs CRM_WEBHOOK_URL.';
     }
