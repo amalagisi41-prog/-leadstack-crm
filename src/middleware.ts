@@ -307,6 +307,17 @@ export default function middleware(request: NextRequest) {
     }
   }
 
+  // Firebase's same-origin helpers establish the session and must be
+  // reachable before Firebase edge auth checks the session cookie.
+  if (
+    normalizeHost(host) === "agentstackcrm.app" &&
+    /^\/__\/auth\/(handler(?:\.js)?|iframe(?:\.js)?|experiments\.js)$/.test(
+      request.nextUrl.pathname,
+    )
+  ) {
+    return NextResponse.next();
+  }
+
   // OAuth authorization must pass through Firebase edge auth so the route
   // receives the verified x-user-uid header. Other MCP endpoints authenticate
   // themselves with discovery metadata, registration, or bearer tokens.
