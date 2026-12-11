@@ -237,7 +237,7 @@ export async function listGoogleLocations(
   for (const account of accounts) {
     const url =
       `https://mybusinessbusinessinformation.googleapis.com/v1/${account.name}/locations` +
-      `?readMask=${encodeURIComponent("title,storefrontAddress")}`;
+      `?readMask=${encodeURIComponent("name,title,storefrontAddress")}`;
     const response = await fetch(url, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
@@ -251,8 +251,10 @@ export async function listGoogleLocations(
       }
       throw await googleApiError(response, "locations");
     }
-    const data = (await response.json()) as { locations?: GoogleLocation[] };
+    const data = (await response.json()) as { locations?: Array<Partial<GoogleLocation>> };
     for (const location of data.locations ?? []) {
+      // An entry without a resource name cannot be fetched or selected.
+      if (typeof location.name !== "string" || !location.name) continue;
       locations.push({
         // Business Information v1 uses `locations/{locationId}` as the
         // resource name for get requests. Older responses/fixtures can still
