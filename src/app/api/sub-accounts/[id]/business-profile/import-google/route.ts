@@ -20,7 +20,6 @@ import {
 import { googleBusinessRedirectUri } from "@/lib/business-profile/google-redirect";
 import { businessProfileCompleteness } from "@/lib/business-profile/compile";
 import { EMPTY_BUSINESS_PROFILE } from "@/types/business-profile";
-import { takePendingGoogleReturn } from "@/lib/business-profile/google-return-store";
 import {
   clearGoogleConnection,
   loadGoogleConnection,
@@ -62,12 +61,15 @@ export async function GET(
   let code = sp.get("code");
   let state = sp.get("state");
   if (sp.get("pending") === "1") {
-    const pending = await takePendingGoogleReturn(id);
-    if (!pending) {
+    // The callback already exchanged the code and stored the connection. With a
+    // connection in place, this is the refresh path; without one, nothing pends.
+    const stored = await loadGoogleConnection(id);
+    if (!stored.marker || !stored.refreshToken) {
       return NextResponse.json({ success: false, code: "NO_PENDING_RETURN", error: "No pending Google connection." }, { status: 404 });
     }
-    code = pending.code;
-    state = pending.state;
+    sp.set("refresh", "1");
+    code = null;
+    state = null;
   }
   const oauthError = sp.get("error");
   const locationName = sp.get("location");
@@ -138,7 +140,24 @@ export async function GET(
     const target = normalizeGoogleLocationName(locationName ?? stored.marker.locationName);
     if (!target) {
       const { locations } = await listGoogleLocations(accessToken);
-      return NextResponse.json({ success: true, mode: "pick", accountEmail: stored.marker.accountEmail, locations });
+      // A single location imports directly; several need the explicit picker.
+      if (locations.length !== 1) {
+        return NextResponse.json({ success: true, mode: "pick", accountEmail: stored.marker.accountEmail, locations });
+      }
+      const only = locations[0];
+      const person = await fetchGoogleUserInfo(accessToken);
+      const profile = await fetchGoogleLocationProfile(accessToken, only.name);
+      await setGoogleLocation(id, { name: only.name, title: only.title });
+      const mapped = mapGoogleProfileToBlueprint(profile, person);
+      return NextResponse.json({
+        success: true,
+        mode: "single",
+        accountEmail: stored.marker.accountEmail,
+        location: { name: only.name, title: only.title },
+        profile: mapped,
+        completeness: completenessOf(mapped),
+        source: "google",
+      });
     }
     const person = await fetchGoogleUserInfo(accessToken);
     const profile = await fetchGoogleLocationProfile(accessToken, target);

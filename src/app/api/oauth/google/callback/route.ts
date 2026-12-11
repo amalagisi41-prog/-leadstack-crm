@@ -3,7 +3,9 @@ import "server-only";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyGoogleOAuthState } from "@/lib/comms/google-oauth-state";
 import { verifyGoogleAccountState } from "@/lib/google/account-connect";
-import { savePendingGoogleReturn } from "@/lib/business-profile/google-return-store";
+import { exchangeGoogleOAuthCode, fetchGoogleUserInfo } from "@/lib/business-profile/google-business";
+import { googleBusinessRedirectUri } from "@/lib/business-profile/google-redirect";
+import { saveGoogleConnection } from "@/lib/business-profile/google-connection";
 import { completeGoogleAccountConnection } from "@/lib/google/account-callback";
 
 /**
@@ -81,9 +83,26 @@ export async function GET(request: NextRequest) {
   // Redirect back to the business profile page with the authorization code.
   // Both `code` AND `state` are forwarded: the exchange endpoint re-verifies
   // the state and checks it names the sub-account in the path.
-  // The code stays server-side. A URL carrying it is rewritten by the billing
-  // gate (middleware) on the way to /subscribe, which lost the return.
-  await savePendingGoogleReturn(verified.subAccountId, { code, state });
+  // Google's authorization code expires within minutes, so exchange it now and
+  // keep the long-lived refresh token (the same store the panel reads). A URL
+  // carrying the code is rewritten by the billing gate, which is why the
+  // Blueprint page is reached with a flag, not the code.
+  const clientId = process.env.GOOGLE_OAUTH_CLIENT_ID?.trim();
+  const clientSecret = process.env.GOOGLE_OAUTH_CLIENT_SECRET?.trim();
+  if (clientId && clientSecret) {
+    try {
+      const tokens = await exchangeGoogleOAuthCode(code, clientId, clientSecret, googleBusinessRedirectUri());
+      if (tokens.refreshToken) {
+        const person = await fetchGoogleUserInfo(tokens.accessToken);
+        await saveGoogleConnection(verified.subAccountId, {
+          refreshToken: tokens.refreshToken,
+          accountEmail: person.email,
+        });
+      }
+    } catch (error) {
+      console.error("[oauth/google/callback] token exchange failed", { subAccountId: verified.subAccountId, error });
+    }
+  }
   const redirectUrl = new URL(
     `/sa/${verified.subAccountId}/business-profile?google_return=1`,
     request.nextUrl.origin
