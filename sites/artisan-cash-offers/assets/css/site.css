@@ -37,7 +37,8 @@ body { margin: 0; font-family: var(--sans); font-size: 16px; line-height: 1.65; 
 img { max-width: 100%; display: block; }
 a { color: var(--navy); text-underline-offset: 3px; }
 a:hover { color: var(--gold-ink); }
-h1, h2, h3 { margin: 0; color: var(--navy); }
+h1, h2, h3 { margin: 0; color: var(--navy); text-wrap: balance; }
+p, li, figcaption, .faq-a, .tile-desc, .step-sub { text-wrap: pretty; }
 p { margin: 0 0 1em; }
 button, input, select { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--gold); outline-offset: 3px; border-radius: 4px; }
@@ -102,7 +103,8 @@ main:focus { outline: none; }
 .bm-ring, .bm-bar { stroke: var(--gold); }
 .bm-a { stroke: var(--navy); }
 .brand-text { display: flex; flex-direction: column; line-height: 1.1; }
-.brand-name { font-family: var(--serif); font-size: 23px; font-weight: 600; letter-spacing: .01em; }
+.brand-name { font-family: var(--serif); font-size: 23px; font-weight: 600; letter-spacing: .01em; white-space: nowrap; }
+.brand-img { height: 44px; width: auto; display: block; }
 .brand-name em { font-style: italic; font-weight: 500; color: var(--gold-ink); }
 .brand-endorse { font-size: 10.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-top: 3px; }
 

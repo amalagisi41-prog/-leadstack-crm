@@ -9,7 +9,7 @@ $entry = 'market_' . $market['slug'];
       <p class="eyebrow">Cash Offer Options · <?= e($market['name']) ?>, <?= e($market['state']) ?></p>
       <h1 id="mk-title" class="display"><?= e($market['headline']) ?></h1>
       <p class="hero-lede"><?= e($market['intro']) ?></p>
-      <p class="hero-backed">Backed by <a href="<?= e(cfg('brand.parent_url')) ?>" rel="noopener">Artisan Home Network</a> · Licensed in CT &amp; MA</p>
+      <p class="hero-backed">Backed by <a href="<?= e(cfg('brand.parent_url')) ?>" rel="noopener">Artisan Home Network</a> · Licensed in&nbsp;CT&nbsp;&amp;&nbsp;MA</p>
     </div>
     <?php $cardId = 'mk-offer'; require __DIR__ . '/partials/offer-card.php'; ?>
   </div>

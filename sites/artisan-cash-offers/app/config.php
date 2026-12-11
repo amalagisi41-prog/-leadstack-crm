@@ -81,6 +81,7 @@ function aco_build_config(string $root): array
             'hours' => aco_env('CONTACT_HOURS'),               // shown only when set
             'mailing_address' => aco_env('CONTACT_ADDRESS'),   // shown only when set
             'scheduling_url' => aco_env('SCHEDULING_URL'),     // optional consultation booking link
+            'logo_url' => aco_env('LOGO_URL'),   // optional: the parent brand logo file (SVG/PNG) — falls back to the built-in mark
             'hero_image' => aco_env('HERO_IMAGE_URL',
                 'https://vibe.filesafe.space/1781115628772893968/assets/c73ad49d-1f78-4077-8c29-b9861161a817.png'),
             'og_image' => aco_env('OG_IMAGE_URL',

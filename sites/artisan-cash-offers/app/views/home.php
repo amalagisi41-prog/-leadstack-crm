@@ -9,7 +9,7 @@ $photo = (string) cfg('brand.hero_image');
       <h1 id="hero-title" class="display">Get Cash for Your Home. <em>Quickly.</em></h1>
       <p class="hero-lede">Skip the uncertainty of traditional home selling. Explore a cash offer for your property without costly repairs, endless showings or unnecessary delays.</p>
       <p class="hero-tagline">Sell As-Is. Close on Your Terms. Move Forward.</p>
-      <p class="hero-backed">Backed by <a href="<?= e(cfg('brand.parent_url')) ?>" rel="noopener">Artisan Home Network</a> · Licensed in CT &amp; MA</p>
+      <p class="hero-backed">Backed by <a href="<?= e(cfg('brand.parent_url')) ?>" rel="noopener">Artisan Home Network</a> · Licensed in&nbsp;CT&nbsp;&amp;&nbsp;MA</p>
     </div>
     <?php $entry = 'hero'; $cardId = 'hero-offer'; require __DIR__ . '/partials/offer-card.php'; ?>
   </div>

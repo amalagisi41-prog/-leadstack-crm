@@ -111,6 +111,10 @@ function send_security_headers(): void
         $connect[] = 'https://*.facebook.com';
         $img[] = 'https://www.facebook.com';
     }
+    if (cfg('brand.logo_url')) {
+        $logoOrigin = parse_url((string) cfg('brand.logo_url'), PHP_URL_SCHEME) . '://' . parse_url((string) cfg('brand.logo_url'), PHP_URL_HOST);
+        if (str_starts_with((string) cfg('brand.logo_url'), 'https://')) $img[] = $logoOrigin;
+    }
     if (cfg('maps_key')) {
         $script = array_merge($script, ['https://maps.googleapis.com', 'https://maps.gstatic.com']);
         $connect = array_merge($connect, ['https://maps.googleapis.com', 'https://places.googleapis.com']);
