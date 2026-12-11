@@ -25,6 +25,9 @@ const eslintConfig = [
       "my-ghl-app/**",
       // Remotion onboarding-video project — its own package and toolchain.
       "videos/**",
+      // Standalone customer websites (plain PHP/JS, deployed separately) —
+      // not part of the AgentStack app and not built by Next.js.
+      "sites/**",
     ],
   },
   {
