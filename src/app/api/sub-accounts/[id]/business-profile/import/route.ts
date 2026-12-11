@@ -775,6 +775,12 @@ async function importProfile(
     extracted = sanitizeImportedProfile({ ...extracted, ...sourceFacts });
   }
 
+  // A successfully read first-party page is itself a verified website link.
+  // Directory profile URLs belong in public-profile links, not Website.
+  if (!extracted.website && !isDirectoryProfileUrl(url)) {
+    extracted.website = url;
+  }
+
   const db = getAdminDb();
   const ref = db.doc(`subAccounts/${id}/businessProfile/main`);
   const snap = await ref.get();
@@ -800,7 +806,6 @@ async function importProfile(
     const extractedWebsite = safePublicUrl(extracted.website);
     if (
       extractedWebsite &&
-      extractedWebsite !== url &&
       !isDirectoryProfileUrl(extractedWebsite) &&
       !next.website.trim()
     )
@@ -823,13 +828,12 @@ async function importProfile(
   )
     next.brandVoice = extracted.brandVoice as BrandVoice;
   const completeness = businessProfileCompleteness(next);
-  // Keep the source-only draft separate from the approved profile loaded
-  // above. Older builds persisted bad imports; returning `next` alone made
-  // those stale values look freshly verified on every retry.
-  const importedProfile: BusinessProfileContent =
-    Object.keys(sourceFacts).length > 0 || isZillowSource
-      ? ({ ...EMPTY_BUSINESS_PROFILE, ...extracted } as BusinessProfileContent)
-      : EMPTY_BUSINESS_PROFILE;
+  // Keep only facts extracted in this read separate from older saved values.
+  // Both the source reader and model produce a review-only draft.
+  const importedProfile: BusinessProfileContent = {
+    ...EMPTY_BUSINESS_PROFILE,
+    ...extracted,
+  } as BusinessProfileContent;
   const missingLaunchFields = [
     !next.agentName.trim() ? "agentName" : null,
     !next.brokerage.trim() ? "brokerage" : null,
