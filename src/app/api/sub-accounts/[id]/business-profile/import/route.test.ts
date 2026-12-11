@@ -115,6 +115,7 @@ describe("POST business-profile/import", () => {
     expect(response.status).toBe(200);
     expect(body.profile.agentName).toBe("");
     expect(body.importedProfile.agentName).toBe("");
+    expect(body.importedProfile.website).toBe("https://www.artisanhomenetwork.com/");
   });
   it("passes the diagnosed reason and next step straight through", async () => {
     vi.mocked(readPublicPageContent).mockRejectedValueOnce(
