@@ -45,6 +45,7 @@ import {
 } from "@/types/business-profile";
 import { readJson } from "@/lib/http/read-json";
 import { GoogleOAuthImport } from "@/components/business-profile/google-oauth-import";
+import { isLikelyOrganizationName } from "@/lib/business-profile/name";
 
 const MAX_LIST_ITEMS = 30;
 const PROFILE_EXPORT_ALIASES: Record<string, keyof BusinessProfileContent> = {
@@ -624,7 +625,8 @@ export function BusinessProfileForm() {
           } else if (
             key === "agentName" &&
             typeof value === "string" &&
-            value.trim().toLowerCase() === incoming.brokerage.trim().toLowerCase()
+            (value.trim().toLowerCase() === incoming.brokerage.trim().toLowerCase() ||
+              isLikelyOrganizationName(value))
           ) {
             // A business name is not evidence of the individual agent's name.
             continue;
@@ -1843,9 +1845,9 @@ export function BusinessProfileForm() {
                 <span className="font-medium">Missing or starter text:</span> {personaGaps.join(", ") || "none"}
               </p>
             </div>
-            {blueprintMissing.length > 0 && (
+            {personaGaps.length > 0 && (
               <p className="mt-3 text-xs text-amber-800 dark:text-amber-300">
-                Still missing: {blueprintMissing.join(", ")}. Generating now skips these, and you&apos;ll be asked to confirm first.
+                Still missing from this draft: {personaGaps.join(", ")}. Generating saves this draft first, and you&apos;ll be asked to confirm.
               </p>
             )}
             <Button

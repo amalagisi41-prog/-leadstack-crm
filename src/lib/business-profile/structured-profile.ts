@@ -1,6 +1,7 @@
 import "server-only";
 
 import { safePublicUrl } from "./read-public-page";
+import { isLikelyOrganizationName } from "./name";
 
 /**
  * Deterministic profile facts from a page's own machine-readable structure.
@@ -188,6 +189,7 @@ function plausibleName(value: string): string {
   if (!/^[A-Za-z][A-Za-z .'’-]{2,79}$/.test(cleaned)) return "";
   if (!cleaned.includes(" ")) return "";
   if (/report a problem|sign in|reviews?$/i.test(cleaned)) return "";
+  if (isLikelyOrganizationName(cleaned)) return "";
   return cleaned;
 }
 
@@ -262,7 +264,8 @@ export function extractStructuredProfile({
     const subjects: JsonLdNode[] = [...personNodes, ...orgNodes, ...nestedSubjects];
 
     for (const node of subjects) {
-      const isPerson = nodeTypes(node).some((t) => PERSON_TYPES.has(t));
+      const isPerson = nodeTypes(node).some((t) => PERSON_TYPES.has(t)) &&
+        !isLikelyOrganizationName(firstString(node.name));
 
       if (!result.agentName && isPerson) {
         const name = plausibleName(firstString(node.name));
