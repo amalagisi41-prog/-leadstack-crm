@@ -112,6 +112,17 @@ function role_copy(): array
     };
 }
 
+/** Full legal disclosures. Shown in the footer only; FAQ answers point here. */
+function legal_disclosures(): array
+{
+    $role = role_copy();
+    return [
+        'who_buys' => $role['who_buys'],
+        'fees' => 'The evaluation is free. Costs depend on the deal and are shown in writing before you sign. Artisan Home Network or its affiliated brokerage may receive a referral or other fee from a party to the transaction; any compensation is disclosed to you in writing.',
+        'price' => 'Terms depend on the property and the purchase agreement. A cash sale may result in a lower price than a fully marketed listing.',
+    ];
+}
+
 function faqs(): array
 {
     $role = role_copy();
@@ -129,8 +140,8 @@ function faqs(): array
         ['Can I sell if I still have a mortgage?',
             'Yes, in most cases. The mortgage is paid from the sale at closing. If you owe more than the home is worth, tell us early.'],
         ['Are there fees or commissions?',
-            'The evaluation is free. Costs depend on the deal and are shown in writing before you sign. Artisan Home Network or its affiliated brokerage may receive a referral or other fee from a party to the transaction; any compensation is disclosed to you in writing.'],
-        ['Who actually purchases my property?', $role['who_buys']],
+            'Requesting an evaluation is free. Full fee and referral disclosures are in the footer.'],
+        ['Who actually purchases my property?', 'Independent cash buyers. Artisan’s role is explained in the footer.'],
         ['How is my information protected?',
             'We use it only to answer your request. We never sell it or send it to ad platforms. See our Privacy Policy.'],
     ];

@@ -126,7 +126,9 @@ $hasAnalytics = (bool) ($clientConfig['ga4'] || $clientConfig['adsId'] || $clien
     <?php endif; ?>
 
     <div class="footer-legal">
-      <p><?= e(role_copy()['short']) ?> Submitting a request does not create an agency relationship or an obligation to sell. Offers, terms and timelines depend on the property and the written purchase agreement.</p>
+      <p><?= e(role_copy()['short']) ?> <?= e(legal_disclosures()['who_buys']) ?></p>
+      <p><?= e(legal_disclosures()['fees']) ?></p>
+      <p><?= e(legal_disclosures()['price']) ?> Submitting a request does not create an agency relationship or an obligation to sell. Offers, terms and timelines depend on the property and the written purchase agreement.</p>
       <p>Real estate services provided by <?= e(cfg('licensing.licensee')) ?>, <?= e(cfg('licensing.licensee_title')) ?> (<?= e(cfg('licensing.licenses')) ?>), affiliated with <?= e(cfg('licensing.brokerage')) ?><?= cfg('licensing.brokerage_address') ? ', ' . e(cfg('licensing.brokerage_address')) : '' ?><?= cfg('licensing.brokerage_phone') ? ', ' . e(cfg('licensing.brokerage_phone')) : '' ?>.</p>
       <div class="footer-bottom">
         <?php if (cfg('licensing.equal_housing')): ?>

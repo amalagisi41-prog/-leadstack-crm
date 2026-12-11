@@ -110,7 +110,6 @@ $photo = (string) cfg('brand.hero_image');
         </ul>
       </div>
     </div>
-    <p class="compare-note reveal">Terms depend on the property and agreement. A cash sale may mean a lower price than a full listing.</p>
 
     <div class="why-grid">
       <?php if ($photo): ?>
