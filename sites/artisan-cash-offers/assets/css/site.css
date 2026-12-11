@@ -100,6 +100,10 @@ main:focus { outline: none; }
 .brand { display: inline-flex; align-items: center; gap: 12px; text-decoration: none; color: var(--navy); }
 .brand:hover { color: var(--navy); }
 .brand-mark { width: 40px; height: 40px; flex: none; }
+/* Parent brand lockup (white) — shown on dark surfaces only */
+.footer-parent-brand { background: var(--navy); border-radius: var(--r-md); padding: 22px 24px 18px; margin-bottom: 18px; display: inline-block; }
+.brand-white { display: block; width: 240px; height: auto; }
+.footer-parent-note { margin: 10px 0 0; font-size: 11.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: rgba(255,255,255,.72); }
 .bm-ring, .bm-bar { stroke: var(--gold); }
 .bm-a { stroke: var(--navy); }
 .brand-text { display: flex; flex-direction: column; line-height: 1.1; }

@@ -82,6 +82,9 @@ $hasAnalytics = (bool) ($clientConfig['ga4'] || $clientConfig['adsId'] || $clien
     <?php if (!$focused): ?>
     <div class="footer-grid">
       <div class="footer-brand">
+        <div class="footer-parent-brand">
+          <?php include ACO_ROOT . '/app/views/partials/brand-white.php'; ?>
+        </div>
         <div class="brand">
           <svg class="brand-mark" viewBox="0 0 40 40" width="40" height="40" aria-hidden="true" focusable="false"><circle cx="20" cy="20" r="18.6" class="bm-ring" fill="none" stroke-width="1.2"/><path d="M11.5 28.5 20 10.5l8.5 18" class="bm-a" fill="none" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"/><path class="bm-bar" d="M15 22.5h10" stroke-width="1.6"/></svg>
           <span class="brand-text">
