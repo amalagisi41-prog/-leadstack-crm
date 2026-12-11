@@ -154,6 +154,14 @@ e.g. lsk_live_AB12CD34_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`}</Pre>
         <Endpoint method="GET" path="/v1/contacts/:id" />
         <Endpoint method="PATCH" path="/v1/contacts/:id" />
         <Endpoint method="DELETE" path="/v1/contacts/:id" />
+        <p>
+          A contact can only be deleted once nothing else points at it. If it
+          still has deals, tasks, events, quotes, form submissions, web chats or
+          voice calls, the delete returns <Code>409</Code> with code{" "}
+          <Code>contact_has_links</Code> and a <Code>blockers</Code> list
+          (type + count). Nothing is deleted; remove or reassign those records
+          first.
+        </p>
         <H3>Object</H3>
         <Pre>{`{
   "id": "contact_xxx",
