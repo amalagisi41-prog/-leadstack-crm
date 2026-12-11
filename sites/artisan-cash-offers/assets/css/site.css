@@ -109,6 +109,9 @@ main:focus { outline: none; }
 .brand-text { display: flex; flex-direction: column; line-height: 1.1; }
 .brand-name { font-family: var(--serif); font-size: 23px; font-weight: 600; letter-spacing: .01em; white-space: nowrap; }
 .brand-img { height: 44px; width: auto; display: block; }
+.brand-logo-navy { display: block; height: 46px; width: auto; }
+.brand-divider { width: 1px; height: 34px; background: var(--line-strong); margin: 0 2px; }
+.brand-text .brand-name { font-size: 22px; }
 .brand-name em { font-style: italic; font-weight: 500; color: var(--gold-ink); }
 .brand-endorse { font-size: 10.5px; font-weight: 600; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin-top: 3px; }
 

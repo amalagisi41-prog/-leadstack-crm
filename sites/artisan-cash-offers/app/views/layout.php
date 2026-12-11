@@ -45,12 +45,10 @@ $hasAnalytics = (bool) ($clientConfig['ga4'] || $clientConfig['adsId'] || $clien
 
 <header class="site-header<?= $focused ? ' site-header--focused' : '' ?>" data-header>
   <div class="container header-inner">
-    <a class="brand" href="/" aria-label="Artisan Cash Offers — home">
-      <?php if (cfg('brand.logo_url')): ?><img class="brand-img" src="<?= e(cfg('brand.logo_url')) ?>" alt="Artisan Home Network" width="180" height="44"><?php else: ?><svg class="brand-mark" viewBox="0 0 40 40" width="40" height="40" aria-hidden="true" focusable="false"><circle cx="20" cy="20" r="18.6" class="bm-ring" fill="none" stroke-width="1.2"/><path d="M11.5 28.5 20 10.5l8.5 18" class="bm-a" fill="none" stroke-width="2.2" stroke-linecap="square" stroke-linejoin="miter"/><path class="bm-bar" d="M15 22.5h10" stroke-width="1.6"/></svg><?php endif; ?>
-      <span class="brand-text">
-        <span class="brand-name">Artisan <em>Cash Offers</em></span>
-        <span class="brand-endorse">A Division of Artisan Home Network</span>
-      </span>
+    <a class="brand" href="/" aria-label="Artisan Home Network — Cash Offers home">
+      <img class="brand-logo-navy" src="<?= e(asset('img/artisan-home-network-logo-navy.png')) ?>" width="233" height="72" alt="Artisan Home Network">
+      <span class="brand-divider" aria-hidden="true"></span>
+      <span class="brand-text"><span class="brand-name">Cash <em>Offers</em></span></span>
     </a>
     <?php if ($focused): ?>
       <div class="header-assure">
