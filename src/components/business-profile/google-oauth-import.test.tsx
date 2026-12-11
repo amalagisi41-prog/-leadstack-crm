@@ -27,7 +27,14 @@ const single = {
 
 function mockFetch(responses: Array<{ status?: number; body: unknown }>) {
   const queue = [...responses];
-  return vi.fn(async () => {
+  return vi.fn(async (url: string) => {
+    // The silent on-load check is answered here so it never consumes a test reply.
+    if (String(url).includes("pending=1")) {
+      return new Response(JSON.stringify({ success: false, code: "NO_PENDING_RETURN" }), {
+        status: 404,
+        headers: { "content-type": "application/json" },
+      });
+    }
     const next = queue.shift() ?? { body: {} };
     return new Response(JSON.stringify(next.body), {
       status: next.status ?? 200,
@@ -122,5 +129,21 @@ describe("GoogleOAuthImport (Prompt 77)", () => {
     await userEvent.click(screen.getByRole("button", { name: /Pull selected into Blueprint/ }));
     expect(onImport.mock.calls[0][0]).not.toHaveProperty("phone");
     expect(onImport.mock.calls[0][0]).toHaveProperty("brokerage");
+  });
+
+  it("completes a return kept while billing was pending, without a code in the URL", async () => {
+    nav.params = new URLSearchParams("google_return=1");
+    const pendingCalls: string[] = [];
+    global.fetch = vi.fn(async (url: string) => {
+      pendingCalls.push(String(url));
+      if (String(url).includes("pending=1")) {
+        return new Response(JSON.stringify(single), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      return new Response(JSON.stringify({ connection: null }), { status: 200, headers: { "content-type": "application/json" } });
+    }) as never;
+    render(<GoogleOAuthImport onProfileImported={vi.fn()} currentProfile={{}} />);
+    expect(await screen.findByText("Review your Google Business Profile")).toBeTruthy();
+    expect(pendingCalls.some((u) => u.includes("pending=1"))).toBe(true);
+    expect(pendingCalls.every((u) => !u.includes("oauth_code") && !u.includes("code="))).toBe(true);
   });
 });

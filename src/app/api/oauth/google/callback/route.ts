@@ -3,6 +3,7 @@ import "server-only";
 import { NextRequest, NextResponse } from "next/server";
 import { verifyGoogleOAuthState } from "@/lib/comms/google-oauth-state";
 import { verifyGoogleAccountState } from "@/lib/google/account-connect";
+import { savePendingGoogleReturn } from "@/lib/business-profile/google-return-store";
 import { completeGoogleAccountConnection } from "@/lib/google/account-callback";
 
 /**
@@ -80,12 +81,12 @@ export async function GET(request: NextRequest) {
   // Redirect back to the business profile page with the authorization code.
   // Both `code` AND `state` are forwarded: the exchange endpoint re-verifies
   // the state and checks it names the sub-account in the path.
+  // The code stays server-side. A URL carrying it is rewritten by the billing
+  // gate (middleware) on the way to /subscribe, which lost the return.
+  await savePendingGoogleReturn(verified.subAccountId, { code, state });
   const redirectUrl = new URL(
-    `/sa/${verified.subAccountId}/business-profile`,
+    `/sa/${verified.subAccountId}/business-profile?google_return=1`,
     request.nextUrl.origin
   );
-  redirectUrl.searchParams.set("oauth_code", code);
-  redirectUrl.searchParams.set("oauth_state", state);
-
   return NextResponse.redirect(redirectUrl);
 }

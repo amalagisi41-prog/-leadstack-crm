@@ -134,6 +134,45 @@ export function GoogleOAuthImport({ onProfileImported, currentProfile = {}, refr
     }
   }
 
+  async function takePendingOnLoad() {
+    try {
+      const res = await fetch(`${base}?pending=1`, { cache: "no-store" });
+      const data = await readImportReply(res);
+      if (res.ok && data.success) {
+        openResult(data);
+        await loadStatus();
+      }
+    } catch {
+      // Silent on load: the explicit Connect and Refresh actions report errors.
+    }
+  }
+
+  // Silent check on every load: a return kept while billing was pending is
+  // completed here once, as soon as the workspace can reach this page.
+  async function takePending() {
+    setBusy(true);
+    try {
+      const res = await fetch(`${base}?pending=1`, { cache: "no-store" });
+      const data = await readImportReply(res);
+      if (res.ok && data.success) {
+        openResult(data);
+        await loadStatus();
+      } else if (data.code !== "NO_PENDING_RETURN") {
+        reportError(data, "Couldn't import from Google this time. Try again.");
+      }
+    } catch (error) {
+      toast.error(`Couldn't reach Google just now (${describeFailure(error)}). Try again in a few minutes.`);
+    } finally {
+      setBusy(false);
+      router.replace(window.location.pathname);
+    }
+  }
+
+  useEffect(() => {
+    if (subAccountId) void takePendingOnLoad();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subAccountId]);
+
   // Google sends the browser back with a one-time code. Exchange it once.
   useEffect(() => {
     const code = searchParams.get("oauth_code");
@@ -144,7 +183,11 @@ export function GoogleOAuthImport({ onProfileImported, currentProfile = {}, refr
       router.replace(window.location.pathname);
       return;
     }
-    if (!code || !state) return;
+    if (!code || !state) {
+      // The server kept the return (billing or navigation); take it once.
+      if (searchParams.get("google_return") === "1") void takePending();
+      return;
+    }
     void (async () => {
       setBusy(true);
       try {

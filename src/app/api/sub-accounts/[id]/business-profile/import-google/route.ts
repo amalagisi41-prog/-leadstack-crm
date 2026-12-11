@@ -20,6 +20,7 @@ import {
 import { googleBusinessRedirectUri } from "@/lib/business-profile/google-redirect";
 import { businessProfileCompleteness } from "@/lib/business-profile/compile";
 import { EMPTY_BUSINESS_PROFILE } from "@/types/business-profile";
+import { takePendingGoogleReturn } from "@/lib/business-profile/google-return-store";
 import {
   clearGoogleConnection,
   loadGoogleConnection,
@@ -56,8 +57,18 @@ export async function GET(
   if (auth instanceof NextResponse) return auth;
 
   const sp = request.nextUrl.searchParams;
-  const code = sp.get("code");
-  const state = sp.get("state");
+  // A return kept while billing was pending (Prompt: Google return survives the
+  // billing gate). Taken once, then handled exactly like a fresh return.
+  let code = sp.get("code");
+  let state = sp.get("state");
+  if (sp.get("pending") === "1") {
+    const pending = await takePendingGoogleReturn(id);
+    if (!pending) {
+      return NextResponse.json({ success: false, code: "NO_PENDING_RETURN", error: "No pending Google connection." }, { status: 404 });
+    }
+    code = pending.code;
+    state = pending.state;
+  }
   const oauthError = sp.get("error");
   const locationName = sp.get("location");
 
