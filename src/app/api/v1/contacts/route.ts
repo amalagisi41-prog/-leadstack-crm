@@ -5,6 +5,7 @@ import { getAdminDb } from "@/lib/firebase/admin";
 import { withApiAuth } from "@/lib/api/auth";
 import { apiError, apiOk } from "@/lib/api/responses";
 import { emitWebhookEvent } from "@/lib/api/webhooks/dispatch";
+import { fireWorkflowTrigger } from "@/lib/workflows/engine";
 import {
   parseContactCreate,
   serializeContactForApi,
@@ -119,8 +120,8 @@ export const POST = withApiAuth(async ({ body, ctx }) => {
     territoryId: input.territoryId ?? GLOBAL_TERRITORY_ID,
     customFields: cf.value,
     attribution: null,
-    emailOptedOut: false,
-    smsOptedOut: false,
+    emailOptedOut: input.emailOptedOut === true,
+    smsOptedOut: input.smsOptedOut === true,
     countryCode: null,
     country: null,
     city: null,
@@ -156,6 +157,19 @@ export const POST = withApiAuth(async ({ body, ctx }) => {
     type: "contact.created",
     payload: { contact: wire },
   });
+
+  // Start the sub-account's `contact.created` Workflows, exactly as a
+  // dashboard create does. Live keys only — a test key must never text or
+  // email a real person. Idempotent replays return the saved response
+  // without re-running this handler, so a retry can't fire twice.
+  if (ctx.mode === "live") {
+    void fireWorkflowTrigger({
+      subAccountId: ctx.subAccountId,
+      agencyId: ctx.agencyId,
+      type: "contact.created",
+      contactId: ref.id,
+    });
+  }
 
   return apiOk(ctx, { contact: wire }, { status: 201 });
 });

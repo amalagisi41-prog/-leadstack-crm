@@ -181,6 +181,24 @@ e.g. lsk_live_AB12CD34_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx`}</Pre>
           max 100.
         </p>
         <Pre>{`GET /v1/contacts?limit=50&starting_after=contact_xxx`}</Pre>
+        <H3>Opt-outs</H3>
+        <p>
+          On create, <Code>sms_opted_out</Code> and{" "}
+          <Code>email_opted_out</Code> accept <Code>true</Code> or{" "}
+          <Code>false</Code> (default <Code>false</Code>). Send{" "}
+          <Code>true</Code> when the person did not consent to that channel,
+          for example an unticked SMS box on your own form. On PATCH they
+          accept only <Code>true</Code>: the API can opt a contact out but
+          never back in. Re-subscribing has to come from the person (a START
+          reply or resubscribe link).
+        </p>
+        <H3>Workflows</H3>
+        <p>
+          Creating a contact with a live key starts the sub-account&apos;s{" "}
+          <Code>contact.created</Code> Workflows, the same as a dashboard
+          create. Test keys never start Workflows. Workflow sends still respect
+          the contact&apos;s opt-outs.
+        </p>
       </Section>
 
       <Section id="deals" title="Deals">
