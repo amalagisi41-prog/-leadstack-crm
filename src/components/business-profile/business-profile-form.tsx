@@ -382,7 +382,10 @@ export function BusinessProfileForm() {
       if (!res.ok || (data.value !== null && typeof data.value !== "string"))
         throw new Error(data.error ?? "AI assist failed.");
       if (data.value === null) {
-        toast.info(data.message ?? `${label} is not in the approved Blueprint yet.`);
+        openAskAssistant({
+          prompt: `I am on the Business Blueprint page. Help me fill the "${label}" field. There is no approved value for this field yet, so ask me one specific question to obtain it, then tell me what to enter in that field. Do not tell me to open the Blueprint or send a screenshot. Do not invent regulated facts such as licenses, brokerage, contact details, or disclosures.`,
+        });
+        toast.info(`Zack can ask you for the missing ${label.toLowerCase()} details. Enter the answer in the field, then save.`);
         return;
       }
       set(field, data.value as BusinessProfileContent[typeof field]);
@@ -421,7 +424,10 @@ export function BusinessProfileForm() {
       const data = await readJson<{ value?: string | null; message?: string; error?: string }>(res);
       if (!res.ok) throw new Error(data.error ?? "AI assist failed.");
       if (data.value === null || data.value === undefined) {
-        toast.info(data.message ?? `${label} is not in the approved Blueprint yet.`);
+        openAskAssistant({
+          prompt: `I am on the Business Blueprint page. Help me fill the "${label}" field. Ask me one specific question to obtain the missing information, then tell me what to enter. Do not ask me to open the Blueprint or send a screenshot. Do not invent regulated facts.`,
+        });
+        toast.info(`Zack can help you supply ${label.toLowerCase()}. Review the answer before saving.`);
         return;
       }
       apply(data.value);
@@ -593,7 +599,6 @@ export function BusinessProfileForm() {
     setImporting(true);
     try {
       let imported = 0;
-      let finalCompleteness = 0;
       const failures: string[] = [];
       // Each source contributes verified facts. Keep the union of those
       // facts instead of letting the last response erase earlier fields.
@@ -616,6 +621,13 @@ export function BusinessProfileForm() {
                 ...incoming.services,
               ])
             );
+          } else if (
+            key === "agentName" &&
+            typeof value === "string" &&
+            value.trim().toLowerCase() === incoming.brokerage.trim().toLowerCase()
+          ) {
+            // A business name is not evidence of the individual agent's name.
+            continue;
           } else if (
             typeof value === "string" &&
             value.trim() &&
@@ -650,12 +662,12 @@ export function BusinessProfileForm() {
           data.importedProfile ?? data.profile
         );
         setContent(mergedProfile);
-        finalCompleteness = Math.max(finalCompleteness, data.completeness ?? 0);
-        setCompleteness(finalCompleteness);
       }
       if (imported === 0) {
         throw new Error(failures[0] ?? "Could not import those pages.");
       }
+      const finalCompleteness = businessProfileCompleteness(mergedProfile);
+      const draftGaps = launchEssentialGaps(mergedProfile);
       if (failures.length > 0) {
         toast.warning(
           `${imported} ${imported === 1 ? "page" : "pages"} imported; ${failures.length} could not be read. Review the draft, then save.`
@@ -666,7 +678,7 @@ export function BusinessProfileForm() {
         );
       } else {
         toast.warning(
-          `${imported} ${imported === 1 ? "page" : "pages"} read, but only ${finalCompleteness}% of launch essentials were found. Review the missing fields or try another public profile.`
+          `${imported} ${imported === 1 ? "page" : "pages"} read. This draft has ${finalCompleteness}% of launch essentials. Still needed: ${draftGaps.join(", ")}. Review the draft, then save to update progress.`
         );
       }
     } catch (error) {
@@ -702,7 +714,6 @@ export function BusinessProfileForm() {
         }
       }
       setContent(next);
-      setCompleteness(businessProfileCompleteness(next));
       toast.success(
         `${importedKeys.length} profile field${importedKeys.length === 1 ? "" : "s"} imported for review. Save the Blueprint when it looks right.`
       );
@@ -716,10 +727,17 @@ export function BusinessProfileForm() {
   async function generatePersona() {
     // Prompt 76A §2: never present an assistant built from an incomplete
     // Blueprint as complete. Name what is missing and require an explicit OK.
-    if (blueprintMissing.length) {
+    const draftMissing = launchEssentialGaps(content);
+    const identityNeedsReview = Boolean(
+      content.agentName.trim() &&
+      content.brokerage.trim() &&
+      content.agentName.trim().toLowerCase() === content.brokerage.trim().toLowerCase()
+    );
+    if (draftMissing.length || identityNeedsReview) {
       const proceed = window.confirm(
-        `Your saved Business Blueprint is still missing: ${blueprintMissing.join(", ")}.\n\n` +
-          "Generating now writes the assistant from what is there and skips those items, so it will be incomplete until you add them. Generate anyway?"
+        `${identityNeedsReview ? "Your name and brokerage match. Check that Your name is the individual agent's name.\n\n" : ""}` +
+          `${draftMissing.length ? `Your Business Blueprint draft is still missing: ${draftMissing.join(", ")}.\n\n` : ""}` +
+          "Generating now saves this draft and writes the assistant from those details. Generate anyway?"
       );
       if (!proceed) return;
     }
@@ -765,7 +783,7 @@ export function BusinessProfileForm() {
     .map((k) => TEMPLATE_FIELD_LABELS[k]!);
   // The same launch-essential gaps the meter reads (Prompt 73 §3), plus
   // starter text on non-essential fields that the persona will skip.
-  const personaGaps = blueprintMissing;
+  const personaGaps = launchEssentialGaps(content);
 
   function handleGoogleProfileImported(
     importedProfile: Partial<BusinessProfileContent>
@@ -823,7 +841,7 @@ export function BusinessProfileForm() {
         </p>
         <div className="mt-4">
           <div className="flex items-center justify-between text-xs text-blue-100/80">
-            <span>Launch-ready essentials</span>
+            <span>Saved launch-ready essentials</span>
             <span>{completeness}%</span>
           </div>
           <div className="mt-1 h-2 overflow-hidden rounded-full bg-white/20">
@@ -855,7 +873,7 @@ export function BusinessProfileForm() {
               className="shrink-0"
               onClick={() =>
                 openAskAssistant({
-                  prompt: `I am setting up my Business Blueprint and it is ${completeness}% complete. Walk me through the next missing item one question at a time, then tell me exactly which field to fill in. Do not invent regulated facts such as license numbers or contact details.`,
+                  prompt: `I am on the Business Blueprint page. My saved profile is ${completeness}% complete. In my current draft, the missing launch essentials are: ${launchEssentialGaps(content).join(", ") || "none"}. Ask me one question about the first missing field, then tell me exactly which Blueprint field to fill in. If the draft has no missing fields, tell me to review it and click Save profile. Do not tell me to open the Blueprint or ask for a screenshot. Do not invent regulated facts such as license numbers, brokerage, contact details, or disclosures.`,
                 })
               }
             >
@@ -1000,7 +1018,7 @@ export function BusinessProfileForm() {
       {/* 1. Agent profile */}
       <Section title="1. About you" desc="Who you are and how leads reach you.">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="Business legal name" {...ai("businessLegalName")}>
+          <Field label="Business legal name">
             <input
               className={input}
               value={content.businessLegalName}
@@ -1034,6 +1052,11 @@ export function BusinessProfileForm() {
             />
             <GoogleNote value={content.brokerage} google={content.googleSource?.brokerage} onUseGoogle={() => set("brokerage", content.googleSource?.brokerage ?? "")} />
           </Field>
+          {content.agentName.trim() && content.brokerage.trim() && content.agentName.trim().toLowerCase() === content.brokerage.trim().toLowerCase() && (
+            <p className="sm:col-span-2 text-xs text-amber-800" role="alert">
+              Your name and brokerage match. Check that “Your name” is the individual agent’s name before saving.
+            </p>
+          )}
           <Field label="Licensed in (states)" {...ai("licenseStates")}>
             <input
               className={input}
@@ -1900,22 +1923,20 @@ export function BusinessProfileForm() {
           <DialogHeader>
             <DialogTitle>What AgentStack knows about your business</DialogTitle>
             <DialogDescription>
-              The exact text every AI assistant reads before replying — updates
-              live as you edit the Blueprint below. Nothing here is ever spoken
-              verbatim; it&rsquo;s reference material the AI draws on.
+              This is your saved Blueprint, which AI assistants use when replying.
+              Review edits below and click Save profile to update it.
             </DialogDescription>
           </DialogHeader>
           {(() => {
-            const compiled = compileBusinessProfilePrompt(content);
+            const compiled = compileBusinessProfilePrompt(savedContent);
             return compiled ? (
               <pre className="bg-muted/30 rounded-lg border p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap">
                 {compiled}
               </pre>
             ) : (
               <p className="text-muted-foreground rounded-lg border border-dashed p-6 text-center text-sm">
-                Nothing to show yet — fill in a few fields below (like your
-                name, brokerage, or service areas) and they&rsquo;ll appear
-                here.
+                No approved Blueprint details are saved yet. Review the draft
+                below and click Save profile to make them available to AI tools.
               </p>
             );
           })()}
