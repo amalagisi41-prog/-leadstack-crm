@@ -23,7 +23,7 @@ Plain PHP 8.1+ with no build step and no framework, so it runs on Hostinger shar
 | Privacy Policy and Terms **drafts** | `app/views/privacy.php`, `app/views/terms.php` |
 | SEO: canonical, OG tags, JSON-LD, sitemap, robots | `index.php`, `app/views/layout.php` |
 | Consent-aware GA4, Google Ads and Meta Pixel | `assets/js/consent.js` |
-| Automated tests (93 checks) | `tests/run.php` |
+| Automated tests (94 checks) | `tests/run.php` |
 
 ## How a lead flows
 
@@ -121,12 +121,13 @@ AgentStack is the default destination. Every saved lead produces three linked re
 - If a custom field is defined with an incompatible type (for example, `square_feet` as a dropdown), AgentStack rejects the contact. In that case the site re-sends it without custom fields, so the lead still arrives, and logs a warning. The task notes always carry every answer.
 - `/admin` shows each lead's AgentStack contact, deal and task IDs, or the exact error and a Retry button.
 
-**Two current AgentStack platform limits**
+**Automations and SMS consent**
 
-These are in AgentStack itself, not this site.
-
-1. **Automations.** Contacts created through the public contacts API do not start AgentStack Workflows (`contact.created`); only hosted forms and the forms-ingest endpoint fire them. Until the platform fires workflows for API contacts, the follow-up task is the alert. Optionally, keep `MAIL_TRANSPORT` set for an instant email.
-2. **SMS consent.** The API cannot mark a contact as SMS-opted-out. A lead who did not consent to texts arrives with the tag `no-sms-consent` and the custom field `sms_consent = false`. Any AgentStack SMS workflow or broadcast must exclude that tag.
+- Every contact is sent with `sms_opted_out: true` unless the seller ticked the text-message consent box, and also carries the tag `no-sms-consent`.
+- AgentStack PR #209 makes the public API honour that flag and start `contact.created` Workflows for API-created contacts. Once it is merged and deployed:
+  - AgentStack's own Workflows (Speed-to-Lead, nurture) run on these leads automatically.
+  - Those Workflows never text a seller who didn't consent.
+- Until then, AgentStack ignores the flag and starts no Workflows. The follow-up task is the alert, and SMS workflows or broadcasts must exclude the `no-sms-consent` tag.
 
 ### CRM: webhook (Zapier, Make, n8n, any CRM)
 

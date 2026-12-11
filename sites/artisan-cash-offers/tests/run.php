@@ -261,6 +261,7 @@ check('contact body has name/email/E.164 phone/address/tags',
 check('contact carries funnel answers as custom fields', ($cb['custom_fields']['lead_reference'] ?? '') === $ref
     && ($cb['custom_fields']['property_condition'] ?? '') === 'Needs minor repairs' && ($cb['custom_fields']['square_feet'] ?? null) === 1850
     && ($cb['custom_fields']['sms_consent'] ?? null) === false);
+check('no SMS consent → contact sent with sms_opted_out', ($cb['sms_opted_out'] ?? null) === true);
 $deal = $byPath['/api/v1/deals'][0] ?? null;
 $db_ = json_decode($deal['body'] ?? '{}', true);
 check('AgentStack pipeline deal created (stage new, high priority, linked)', ($db_['contact_id'] ?? '') === 'ct_test_1'

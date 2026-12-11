@@ -104,6 +104,10 @@ function crm_deliver_agentstack(array $l, array $state): array
             'address' => $l['street'] . ', ' . $l['city'] . ', ' . $l['state'] . ' ' . $l['zip'],
             'source' => mb_substr($l['lead_source'], 0, 190),
             'tags' => crm_lead_tags($l),
+            // No SMS consent → opted out of texts, so AgentStack Workflows and
+            // broadcasts never text this person. Email is the channel they
+            // asked us to reply on (contact consent is required to submit).
+            'sms_opted_out' => !$l['consent_sms'],
         ];
         if (cfg('crm.agentstack_pipeline_stage')) $body['pipeline_stage'] = cfg('crm.agentstack_pipeline_stage');
         $withCf = cfg('crm.agentstack_custom_fields') && empty($state['custom_fields_rejected']);
