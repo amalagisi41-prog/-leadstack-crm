@@ -332,7 +332,7 @@ export function GoogleOAuthImport({ onProfileImported, currentProfile = {}, refr
 
       {/* Location picker: several locations never auto-pick. */}
       <Dialog open={picker !== null} onOpenChange={(open) => !open && setPicker(null)}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-lg overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Choose the location to import</DialogTitle>
             <DialogDescription>
@@ -360,7 +360,7 @@ export function GoogleOAuthImport({ onProfileImported, currentProfile = {}, refr
 
       {/* Review before save: nothing reaches the form until the user confirms. */}
       <Dialog open={review !== null} onOpenChange={(open) => !open && setReview(null)}>
-        <DialogContent className="max-w-2xl">
+        <DialogContent className="max-h-[calc(100dvh-2rem)] max-w-2xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Review your Google Business Profile</DialogTitle>
             <DialogDescription>
@@ -393,7 +393,7 @@ export function GoogleOAuthImport({ onProfileImported, currentProfile = {}, refr
               );
             })}
           </div>
-          <div className="flex justify-end gap-2">
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
             <Button type="button" variant="outline" onClick={() => setReview(null)}>Cancel</Button>
             <Button type="button" onClick={applyReview}>
               <Sparkles className="mr-2 h-4 w-4" /> Pull selected into Blueprint
