@@ -169,7 +169,11 @@ export async function POST(request: Request) {
         requiresEmailVerification: true,
       });
 
-      await captureServerEvent("signup_completed", uid, uid);
+      // Best-effort: the agency is committed, so a throw here must not reach
+      // the catch below (which deletes the auth user and orphans the agency).
+      await captureServerEvent("signup_completed", uid, uid).catch((err) =>
+        console.error("[signup] analytics capture failed", uid, err),
+      );
       return NextResponse.json({
         uid,
         role: "admin",

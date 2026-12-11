@@ -1,5 +1,6 @@
 import "server-only";
 
+import { NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
 import { withApiAuth } from "@/lib/api/auth";
@@ -12,14 +13,20 @@ import {
 } from "@/lib/api/serializers/contacts";
 import { loadCustomFieldDefs } from "@/lib/custom-fields/load-defs";
 import { validateCustomFieldValues } from "@/lib/custom-fields/validation";
+import {
+  describeContactBlockers,
+  findContactBlockers,
+} from "@/lib/contacts/delete-blockers";
 
 /**
  * Public API v1: single-contact routes.
  *
  *   GET    /api/v1/contacts/:id   — fetch
  *   PATCH  /api/v1/contacts/:id   — partial update (any subset of writable fields)
- *   DELETE /api/v1/contacts/:id   — delete (and unlink referencing deals/tasks/events,
- *                                   same cleanup as the dashboard delete route)
+ *   DELETE /api/v1/contacts/:id   — delete, ONLY when nothing references the
+ *                                   contact (same guard as the dashboard delete
+ *                                   route). Otherwise 409 `contact_has_links`
+ *                                   with a `blockers` list; nothing is deleted.
  *
  * Tenancy enforcement: every operation re-reads the doc and verifies
  * `data.subAccountId === ctx.subAccountId` AND `data.mode === ctx.mode`.
@@ -112,38 +119,31 @@ export const DELETE = withApiAuth<{ id: string }>(async ({ params, ctx }) => {
     return apiError(ctx, "not_found", "contact_not_found", "Contact not found.");
   }
 
-  // Mirror the dashboard delete cleanup (see src/app/api/contacts/[id]/route.ts):
-  //   1. Recursive-delete the contact + subcollections (notes, activities).
-  //   2. Delete deals that reference the contact.
-  //   3. Null-out contactId on tasks + events (preserve standalone usefulness).
+  // Same guard as the dashboard delete (src/app/api/contacts/[id]/route.ts):
+  // refuse while anything still points at the contact. We never cascade —
+  // an earlier version deleted the contact's deals here without emitting
+  // deal.deleted, so integrations kept showing deals that were gone for
+  // good. The caller must delete or reassign the linked records first
+  // (each through its own endpoint, which emits its own webhook).
+  const blockers = await findContactBlockers(db, ctx.subAccountId, params.id);
+  if (blockers.length > 0) {
+    const res = apiError(
+      ctx,
+      "invalid_request",
+      "contact_has_links",
+      `This contact is still linked to ${describeContactBlockers(blockers)}. Delete or reassign them first, then retry.`,
+      { status: 409 },
+    );
+    const body = (await res.json()) as Record<string, unknown>;
+    return NextResponse.json(
+      { ...body, blockers },
+      { status: 409, headers: res.headers },
+    );
+  }
+
+  // Nothing references the contact — delete it and its own subcollections
+  // (notes, activities, messages).
   await db.recursiveDelete(ref);
-
-  // Same-mode filter on the cascade so live deletes don't blow away test
-  // deals and vice-versa.
-  const dealsSnap = await db
-    .collection("deals")
-    .where("subAccountId", "==", ctx.subAccountId)
-    .where("mode", "==", ctx.mode)
-    .where("contactId", "==", params.id)
-    .get();
-  if (!dealsSnap.empty) {
-    const batch = db.batch();
-    for (const d of dealsSnap.docs) batch.delete(d.ref);
-    await batch.commit();
-  }
-
-  for (const collection of ["tasks", "events"] as const) {
-    const s = await db
-      .collection(collection)
-      .where("subAccountId", "==", ctx.subAccountId)
-      .where("mode", "==", ctx.mode)
-      .where("contactId", "==", params.id)
-      .get();
-    if (s.empty) continue;
-    const batch = db.batch();
-    for (const d of s.docs) batch.update(d.ref, { contactId: null });
-    await batch.commit();
-  }
 
   void emitWebhookEvent({
     subAccountId: ctx.subAccountId,

@@ -232,7 +232,18 @@ export async function provisionNewAgency(
   });
 
   await batch.commit();
-  await captureServerEvent("workspace_created", uid, subAccountId, { workspace_id: subAccountId });
+
+  // Everything after the commit is best-effort. The workspace exists now; a
+  // throw from here would make the caller delete the auth user and leave
+  // this agency orphaned (no owner who can sign in), and a retry would mint
+  // a second one.
+  try {
+    await captureServerEvent("workspace_created", uid, subAccountId, {
+      workspace_id: subAccountId,
+    });
+  } catch (err) {
+    console.error("[provision-agency] analytics capture failed", subAccountId, err);
+  }
 
   // The worked example, so the very first workspace an owner opens has a
   // legible pipeline rather than six empty columns. Marked `isSample`, so

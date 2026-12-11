@@ -23,6 +23,15 @@ import { provisionNewAgency } from "@/lib/auth/provision-agency";
  * POST — the actual claim: create the Firebase Auth user, provision a
  *        fresh agency via provisionNewAgency(), stamp billing fields, flip
  *        any purchased add-on gates, mark the purchase claimed.
+ *
+ * Retry safety: a claim that fails partway must never leave a paid-for
+ * agency orphaned or let a retry create a second one. So:
+ *   - a short lease (`claimLockUntil`) on the purchase stops two concurrent
+ *     submits from both provisioning;
+ *   - the auth uid is recorded on the purchase (`pendingUid`) the moment it
+ *     is created, and from then on it is never deleted on failure;
+ *   - a retry reuses that user and, if provisioning already committed, the
+ *     agency it owns — then re-runs the remaining steps, all idempotent.
  */
 
 interface PurchaseDoc {
@@ -36,7 +45,17 @@ interface PurchaseDoc {
   claimTokenHash?: string;
   claimExpiresAt?: Timestamp | null;
   claimed?: boolean;
+  /**
+   * Auth uid created by an earlier claim attempt that did not finish. A retry
+   * reuses this user (and the workspace provisioned for it, if any) instead
+   * of minting a second agency. See POST below.
+   */
+  pendingUid?: string | null;
+  /** Short lease that stops two concurrent claims racing. */
+  claimLockUntil?: Timestamp | null;
 }
+
+const CLAIM_LOCK_MS = 2 * 60 * 1000;
 
 function hashToken(token: string): string {
   return crypto.createHash("sha256").update(token, "utf8").digest("hex");
@@ -155,34 +174,115 @@ export async function POST(request: Request) {
   const displayName = body.displayName?.trim() || email.split("@")[0];
 
   const auth = getAdminAuth();
-  let uid: string;
-  try {
-    const userRecord = await auth.createUser({ email, password, displayName });
-    uid = userRecord.uid;
-  } catch (err) {
-    const code = (err as { code?: string }).code;
-    if (code === "auth/email-already-exists") {
-      return NextResponse.json(
-        { error: "An account already exists for this email. Sign in instead." },
-        { status: 409 },
-      );
+  const db = getAdminDb();
+
+  // Take the lease. Two submits (a double-click, or a retry while the first
+  // request is still running) must not both provision.
+  const lockOk = await db.runTransaction(async (tx) => {
+    const snap = await tx.get(purchaseRef);
+    const p = (snap.data() ?? {}) as PurchaseDoc;
+    if (p.claimed) return "claimed" as const;
+    if (p.claimLockUntil && p.claimLockUntil.toMillis() > Date.now()) {
+      return "locked" as const;
     }
+    tx.update(purchaseRef, {
+      claimLockUntil: Timestamp.fromMillis(Date.now() + CLAIM_LOCK_MS),
+    });
+    return "ok" as const;
+  });
+  if (lockOk === "claimed") {
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Could not create account." },
-      { status: 500 },
+      { error: "This workspace was already claimed. Sign in instead." },
+      { status: 409 },
     );
   }
+  if (lockOk === "locked") {
+    return NextResponse.json(
+      {
+        error:
+          "Your workspace is already being set up. Wait a minute, then refresh this page.",
+      },
+      { status: 409 },
+    );
+  }
+  const releaseLock = () =>
+    purchaseRef
+      .update({ claimLockUntil: FieldValue.delete() })
+      .catch((err) =>
+        console.error("[claim-subscription] lock release failed", sessionId, err),
+      );
 
+  // Resolve the auth user: resume the one an earlier attempt created, or
+  // create a fresh one.
+  let uid: string | null = null;
+  if (purchase.pendingUid) {
+    try {
+      const existing = await auth.getUser(purchase.pendingUid);
+      if (existing.email?.toLowerCase() === email) {
+        // The claim token proves ownership; set the password the buyer just
+        // chose so they can sign in with it on the next screen.
+        await auth.updateUser(existing.uid, { password, displayName });
+        uid = existing.uid;
+      }
+    } catch (err) {
+      const code = (err as { code?: string }).code;
+      if (code !== "auth/user-not-found") {
+        await releaseLock();
+        return NextResponse.json(
+          { error: "Could not finish setting up your workspace. Try again in a moment." },
+          { status: 500 },
+        );
+      }
+    }
+  }
+
+  if (!uid) {
+    try {
+      const userRecord = await auth.createUser({ email, password, displayName });
+      uid = userRecord.uid;
+    } catch (err) {
+      await releaseLock();
+      const code = (err as { code?: string }).code;
+      if (code === "auth/email-already-exists") {
+        return NextResponse.json(
+          { error: "An account already exists for this email. Sign in instead." },
+          { status: 409 },
+        );
+      }
+      return NextResponse.json(
+        { error: err instanceof Error ? err.message : "Could not create account." },
+        { status: 500 },
+      );
+    }
+
+    // Record the uid before provisioning anything. If this write fails,
+    // nothing else exists yet, so deleting the new user is a clean undo.
+    try {
+      await purchaseRef.update({ pendingUid: uid });
+    } catch (err) {
+      await auth.deleteUser(uid).catch(() => undefined);
+      await releaseLock();
+      return NextResponse.json(
+        { error: err instanceof Error ? err.message : "Could not create account." },
+        { status: 500 },
+      );
+    }
+  }
+
+  // From here on the user is recorded on the purchase and is NEVER deleted:
+  // a failure leaves state a retry resumes from.
   try {
-    const { agencyId, subAccountId } = await provisionNewAgency({
-      uid,
-      email,
-      displayName,
-      bootstrap: false,
-      requiresEmailVerification: true,
-    });
+    const workspace =
+      (await findOwnedWorkspace(uid)) ??
+      (await provisionNewAgency({
+        uid,
+        email,
+        displayName,
+        bootstrap: false,
+        requiresEmailVerification: true,
+      }));
+    const { agencyId, subAccountId } = workspace;
 
-    const db = getAdminDb();
     await db.doc(`agencies/${agencyId}`).update({
       stripeCustomerId: purchase.stripeCustomerId ?? null,
       subscriptionId: purchase.stripeSubscriptionId ?? null,
@@ -207,9 +307,12 @@ export async function POST(request: Request) {
       claimed: true,
       claimedAt: FieldValue.serverTimestamp(),
       claimedByUid: uid,
+      claimLockUntil: FieldValue.delete(),
     });
 
-    await captureServerEvent("signup_completed", uid, uid);
+    await captureServerEvent("signup_completed", uid, uid).catch((err) =>
+      console.error("[claim-subscription] analytics capture failed", uid, err),
+    );
     return NextResponse.json({
       uid,
       email,
@@ -218,10 +321,40 @@ export async function POST(request: Request) {
       redirectTo: "/agency/get-started",
     });
   } catch (err) {
-    await auth.deleteUser(uid).catch(() => undefined);
+    console.error("[claim-subscription] claim failed; retry will resume", sessionId, uid, err);
+    await releaseLock();
     return NextResponse.json(
-      { error: err instanceof Error ? err.message : "Could not finish setting up your workspace." },
+      {
+        error:
+          "We couldn't finish setting up your workspace. Submit again. It picks up where it left off, and you won't be charged twice.",
+      },
       { status: 500 },
     );
   }
+}
+
+/**
+ * The agency + main sub-account an earlier, interrupted claim already
+ * provisioned for this user, if its batch committed. Read from the
+ * denormalized membership index provisionNewAgency writes in the same batch
+ * as the agency itself, so "index present" means "workspace present".
+ */
+async function findOwnedWorkspace(
+  uid: string,
+): Promise<{ agencyId: string; subAccountId: string } | null> {
+  const db = getAdminDb();
+  const agencies = await db
+    .collection(`userMemberships/${uid}/agencies`)
+    .where("role", "==", "owner")
+    .limit(1)
+    .get();
+  if (agencies.empty) return null;
+  const agencyId = agencies.docs[0].id;
+  const subs = await db
+    .collection(`userMemberships/${uid}/subAccounts`)
+    .where("agencyId", "==", agencyId)
+    .limit(1)
+    .get();
+  if (subs.empty) return null;
+  return { agencyId, subAccountId: subs.docs[0].id };
 }
