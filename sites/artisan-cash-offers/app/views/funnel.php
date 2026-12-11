@@ -44,7 +44,7 @@ $tiles = static function (string $name, array $list, string $cols = '') : void {
 
         <fieldset class="step-panel" data-step="1" data-name="Property address">
           <legend class="step-title" tabindex="-1">Where is the property?</legend>
-          <p class="step-sub">We’ll use this to review the home and the local market.</p>
+          <p class="step-sub">We use this to review your home.</p>
           <div class="field">
             <label for="f-street">Street address</label>
             <input id="f-street" name="street" type="text" autocomplete="address-line1" required maxlength="190" data-autocomplete="funnel" placeholder="123 Main Street">
@@ -111,7 +111,7 @@ $tiles = static function (string $name, array $list, string $cols = '') : void {
 
         <fieldset class="step-panel" data-step="3" data-name="Property condition" hidden>
           <legend class="step-title" tabindex="-1">How would you describe its condition?</legend>
-          <p class="step-sub">There are no wrong answers — many homes sell as-is.</p>
+          <p class="step-sub">No wrong answers. Many homes sell as-is.</p>
           <div role="radiogroup" aria-label="Property condition"><?php $tiles('property_condition', $o['condition'], 'tiles--1'); ?></div>
           <p class="field-error" data-error-for="property_condition" role="alert"></p>
         </fieldset>
@@ -124,14 +124,14 @@ $tiles = static function (string $name, array $list, string $cols = '') : void {
 
         <fieldset class="step-panel" data-step="5" data-name="Your situation" hidden>
           <legend class="step-title" tabindex="-1">What’s prompting the sale?</legend>
-          <p class="step-sub">This helps us tailor your options. It stays confidential.</p>
+          <p class="step-sub">This helps tailor your options. It stays private.</p>
           <div role="radiogroup" aria-label="Selling motivation"><?php $tiles('motivation', $o['motivation'], 'tiles--2'); ?></div>
           <p class="field-error" data-error-for="motivation" role="alert"></p>
         </fieldset>
 
         <fieldset class="step-panel" data-step="6" data-name="Contact information" hidden>
           <legend class="step-title" tabindex="-1">Where should we send your options?</legend>
-          <p class="step-sub">A member of our team will review your property and reach out personally.</p>
+          <p class="step-sub">A team member will reach out personally.</p>
           <div class="field-row field-row--2">
             <div class="field">
               <label for="f-first">First name</label>
@@ -200,7 +200,7 @@ $tiles = static function (string $name, array $list, string $cols = '') : void {
     <aside class="funnel-aside" aria-label="What to expect">
       <h2 class="aside-title">What happens next</h2>
       <ol class="aside-steps">
-        <li><strong>We review your home.</strong> A person — not an algorithm — looks at the details you share.</li>
+        <li><strong>We review your home.</strong> A real person reviews your details.</li>
         <li><strong>We reach out.</strong> We contact you the way you prefer to discuss options and answer questions.</li>
         <li><strong>You decide.</strong> Any offer is in writing. Accept, compare or walk away — no obligation.</li>
       </ol>

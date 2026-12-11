@@ -7,7 +7,7 @@ $photo = (string) cfg('brand.hero_image');
     <div class="hero-copy">
       <p class="eyebrow">Your Home. Your Timeline. Your Choice.</p>
       <h1 id="hero-title" class="display">Get Cash for Your Home. <em>Quickly.</em></h1>
-      <p class="hero-lede">Skip the uncertainty of traditional home selling. Explore a cash offer for your property without costly repairs, endless showings or unnecessary delays.</p>
+      <p class="hero-lede">Sell your home for cash. No repairs, no endless showings.</p>
       <p class="hero-tagline">Sell As-Is. Close on Your Terms. Move Forward.</p>
       <p class="hero-backed">Backed by <a href="<?= e(cfg('brand.parent_url')) ?>" rel="noopener">Artisan Home Network</a> · Licensed in&nbsp;CT&nbsp;&amp;&nbsp;MA</p>
     </div>
@@ -33,23 +33,23 @@ $photo = (string) cfg('brand.hero_image');
   <div class="container">
     <div class="section-head reveal">
       <p class="eyebrow">How It Works</p>
-      <h2 id="how-title" class="display-2">Three Simple Steps. <em>One Clear Path Forward.</em></h2>
+      <h2 id="how-title" class="display-2">Three Simple Steps. <em>Done.</em></h2>
     </div>
     <ol class="steps">
       <li class="step reveal">
         <span class="step-num">1</span>
         <h3>Tell Us About Your Home</h3>
-        <p>Provide your property address and answer a few simple questions.</p>
+        <p>Share your address and a few details.</p>
       </li>
       <li class="step reveal">
         <span class="step-num">2</span>
         <h3>Explore Your Cash Offer</h3>
-        <p>Our team evaluates your property and identifies available cash purchase opportunities.</p>
+        <p>We review your home and look at cash options.</p>
       </li>
       <li class="step reveal">
         <span class="step-num">3</span>
         <h3>Close on Your Timeline</h3>
-        <p>If you accept an offer, coordinate a closing that fits your circumstances.</p>
+        <p>If you like an offer, we set a closing date that works.</p>
       </li>
     </ol>
     <div class="center reveal">
@@ -63,7 +63,7 @@ $photo = (string) cfg('brand.hero_image');
     <div class="section-head reveal">
       <p class="eyebrow">Every Situation Is Different</p>
       <h2 id="sit-title" class="display-2">Whatever Your Situation, <em>You Have Options.</em></h2>
-      <p class="section-lede">Life doesn’t always follow a listing calendar. Choose what fits — we’ll tailor the conversation to you, privately and without pressure.</p>
+      <p class="section-lede">Choose what fits. We’ll keep it private.</p>
     </div>
     <ul class="situations">
       <?php foreach (situations() as $key => [$title, $desc, , $ic]): ?>
@@ -85,7 +85,7 @@ $photo = (string) cfg('brand.hero_image');
     <div class="section-head reveal">
       <p class="eyebrow">Why Artisan</p>
       <h2 id="why-title" class="display-2">A Simpler Way to <em>Sell Your Home</em></h2>
-      <p class="section-lede">A traditional listing is the right choice for many homes. When it isn’t, a cash sale can remove the steps that cost you time and certainty.</p>
+      <p class="section-lede">A listing isn’t right for every home. A cash sale can save time and steps.</p>
     </div>
 
     <div class="compare reveal">
@@ -110,7 +110,7 @@ $photo = (string) cfg('brand.hero_image');
         </ul>
       </div>
     </div>
-    <p class="compare-note reveal">Actual terms depend on the property and the purchase agreement. A cash sale may result in a lower price than a fully marketed listing — we’ll help you weigh both honestly.</p>
+    <p class="compare-note reveal">Terms depend on the property and agreement. A cash sale may mean a lower price than a full listing.</p>
 
     <div class="why-grid">
       <?php if ($photo): ?>
@@ -119,15 +119,15 @@ $photo = (string) cfg('brand.hero_image');
       <div class="pillars">
         <div class="pillar reveal">
           <h3>Personally reviewed</h3>
-          <p>Every request is read by a person, not routed by an algorithm. You’ll hear from someone who has looked at your property.</p>
+          <p>A real person reads every request and reviews your home.</p>
         </div>
         <div class="pillar reveal">
           <h3>Licensed and local</h3>
-          <p>Backed by Artisan Home Network and licensed real estate professionals who know Connecticut neighborhoods.</p>
+          <p>Backed by Artisan Home Network and licensed local professionals.</p>
         </div>
         <div class="pillar reveal">
           <h3>No pressure, ever</h3>
-          <p>You’ll see terms in writing and decide on your schedule. If a cash sale isn’t your best path, we’ll tell you.</p>
+          <p>You see every term in writing. If a cash sale isn’t right, we’ll say so.</p>
         </div>
       </div>
     </div>
@@ -155,7 +155,7 @@ $photo = (string) cfg('brand.hero_image');
   <div class="container">
     <div class="final-inner reveal">
       <h2 id="final-title" class="display-2">Your Next Chapter <em>Starts Here.</em></h2>
-      <p>Discover what options are available for your home without the pressure of a traditional sale.</p>
+      <p>See what’s possible for your home.</p>
       <form class="address-form address-form--inline" action="/get-offer" method="get" data-address-form data-entry="final_cta">
         <label class="sr-only" for="final-address">Property address</label>
         <div class="address-field">

@@ -69,27 +69,27 @@ function classify_timeline(string $timeline): string
 function situations(): array
 {
     return [
-        'foreclosure' => ['Facing foreclosure', 'Understand your options early, while you still have time to choose.', 'financial_hardship', 'shield'],
-        'inherited' => ['Inherited property', 'Settle an estate without managing repairs or a long listing.', 'inherited', 'key'],
-        'divorce' => ['Divorce or separation', 'A clear, private path when both parties need to move forward.', 'other', 'split'],
-        'relocating' => ['Relocating quickly', 'Coordinate a sale around a new job or move date.', 'relocation', 'compass'],
-        'hardship' => ['Financial hardship', 'Explore options discreetly and without pressure.', 'financial_hardship', 'balance'],
-        'rental' => ['Unwanted rental property', 'Step away from tenants, turnover and maintenance.', 'unwanted_rental', 'building'],
-        'repairs' => ['Expensive repairs', 'Explore selling without taking on renovation costs.', 'repairs', 'tools'],
-        'vacant' => ['Vacant property', 'Stop carrying the costs of a home no one is living in.', 'other', 'door'],
-        'downsizing' => ['Downsizing', 'Simplify the move to a home that fits this chapter.', 'other', 'home'],
-        'quick_sale' => ['Need to sell quickly', 'Explore a timeline that works for your circumstances.', 'other', 'clock'],
+        'foreclosure' => ['Facing foreclosure', 'Know your options early.', 'financial_hardship', 'shield'],
+        'inherited' => ['Inherited property', 'Settle the estate without a long listing.', 'inherited', 'key'],
+        'divorce' => ['Divorce or separation', 'A private, clear path forward.', 'other', 'split'],
+        'relocating' => ['Relocating quickly', 'Sell around your move date.', 'relocation', 'compass'],
+        'hardship' => ['Financial hardship', 'Explore options privately.', 'financial_hardship', 'balance'],
+        'rental' => ['Unwanted rental property', 'Leave tenants and upkeep behind.', 'unwanted_rental', 'building'],
+        'repairs' => ['Expensive repairs', 'Sell without paying for renovations.', 'repairs', 'tools'],
+        'vacant' => ['Vacant property', 'Stop paying for an empty home.', 'other', 'door'],
+        'downsizing' => ['Downsizing', 'Simplify your next move.', 'other', 'home'],
+        'quick_sale' => ['Need to sell quickly', 'Work to your timeline.', 'other', 'clock'],
     ];
 }
 
 function benefits(): array
 {
     return [
-        ['Cash Offer Options', 'Explore purchase offers that don’t rely on buyer financing.', 'cash'],
-        ['Sell As-Is', 'No obligation to repair, renovate or stage.', 'home'],
-        ['Flexible Closing', 'Discuss a closing date that fits your plans.', 'calendar'],
-        ['No Obligation', 'Review any offer. Decide only if it’s right.', 'check'],
-        ['Confidential Process', 'No signs, no listings, no open houses.', 'lock'],
+        ['Cash Offer Options', 'Offers that don’t depend on bank loans.', 'cash'],
+        ['Sell As-Is', 'No repairs or staging needed.', 'home'],
+        ['Flexible Closing', 'Pick a closing date that works for you.', 'calendar'],
+        ['No Obligation', 'Decide only if the offer is right.', 'check'],
+        ['Confidential Process', 'No signs, listings or open houses.', 'lock'],
     ];
 }
 
@@ -117,22 +117,22 @@ function faqs(): array
     $role = role_copy();
     return [
         ['How does the cash offer process work?',
-            'Share your property address and a few details. We review the information, follow up with any questions and explore cash purchase options that fit your home and timeline. Any offer is presented in writing, and you decide whether to move forward.'],
+            'Share your address and a few details. We review it, answer your questions and look at cash options. Any offer comes in writing, and you decide.'],
         ['Do I need to make repairs?',
-            'Not to request an evaluation. Many cash buyers purchase homes as-is, but whether repairs factor into an offer depends on the property and the buyer. That will be clear in the written terms before you commit to anything.'],
+            'No. Many cash buyers buy as-is. Any repair terms are in writing before you commit.'],
         ['How quickly can I sell my home?',
-            'Cash purchases avoid mortgage approval, which often makes them faster than a financed sale. Actual timing depends on title, any liens or mortgage payoffs, the buyer and the agreement you sign. We will give you a realistic timeline rather than a promise we can’t keep.'],
+            'Cash sales skip mortgage approval, so they often move faster. Title and liens affect timing. We’ll give you a realistic timeline, not a promise.'],
         ['Am I obligated to accept an offer?',
-            'No. Requesting an evaluation is free and creates no obligation. You can review an offer, ask questions, get outside advice or simply decline.'],
+            'No. The evaluation is free, and you can decline any offer.'],
         ['Can I sell an inherited property?',
-            'Often, yes. Whether you can sell now may depend on where the estate is in probate and who has authority to sign. We recommend confirming with the estate’s attorney, and we are glad to coordinate with them.'],
+            'Often, yes. Confirm with the estate’s attorney. We’re glad to work with them.'],
         ['Can I sell if I still have a mortgage?',
-            'Yes, in most cases. Your mortgage and any other liens are typically paid off from the sale proceeds at closing. If you owe more than the home may sell for, let us know early so the options can be discussed openly.'],
+            'Yes, in most cases. The mortgage is paid from the sale at closing. If you owe more than the home is worth, tell us early.'],
         ['Are there fees or commissions?',
-            'Requesting an evaluation is free. If you move forward, costs depend on how the sale is structured — for example, whether the buyer covers closing costs and whether a licensed agent represents you. Artisan Home Network or its affiliated brokerage may receive a referral or other fee from a party to the transaction; any compensation will be disclosed to you in writing as required. Every cost you would pay is shown in writing before you sign.'],
+            'The evaluation is free. Costs depend on the deal and are shown in writing before you sign. Artisan Home Network or its affiliated brokerage may receive a referral or other fee from a party to the transaction; any compensation is disclosed to you in writing.'],
         ['Who actually purchases my property?', $role['who_buys']],
         ['How is my information protected?',
-            'Your information is sent over an encrypted connection, stored on access-restricted systems and used only to respond to your request. We do not sell your personal information, and we never send your contact or property details to advertising platforms. See our Privacy Policy for details.'],
+            'We use it only to answer your request. We never sell it or send it to ad platforms. See our Privacy Policy.'],
     ];
 }
 
