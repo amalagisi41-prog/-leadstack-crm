@@ -182,6 +182,15 @@ export interface ContactCreateInput {
   territoryId: string | null;
   /** Validated against the sub-account's contact field defs in the route. */
   customFields?: Record<string, CustomFieldValue> | null;
+  /**
+   * Channel opt-outs. On create, a caller may record that the person did
+   * NOT consent (e.g. an external form whose SMS box was unticked). On
+   * PATCH, only `true` is accepted: the API can opt a contact out but never
+   * back in — re-subscribing must come from the person (START reply,
+   * resubscribe link), so an integration can't override a STOP.
+   */
+  smsOptedOut?: boolean;
+  emailOptedOut?: boolean;
 }
 
 export interface ParseResult<T> {
@@ -215,6 +224,24 @@ function asTags(v: unknown): string[] | null {
     out.push(t);
   }
   return out;
+}
+
+function asOptOut(
+  v: unknown,
+  field: string,
+  allowFalse: boolean
+): { ok: true; value: boolean | undefined } | { ok: false; error: string } {
+  if (v === undefined || v === null) return { ok: true, value: undefined };
+  if (typeof v !== "boolean") {
+    return { ok: false, error: `\`${field}\` must be a boolean.` };
+  }
+  if (!v && !allowFalse) {
+    return {
+      ok: false,
+      error: `\`${field}\` can only be set to true. Opting a contact back in must come from the contact (a START reply or resubscribe link).`,
+    };
+  }
+  return { ok: true, value: v };
 }
 
 /**
@@ -274,6 +301,11 @@ export function parseContactCreate(
     return { ok: false, error: "`territory_id` must be a string." };
   }
 
+  const smsOptOut = asOptOut(b.sms_opted_out, "sms_opted_out", true);
+  if (!smsOptOut.ok) return { ok: false, error: smsOptOut.error };
+  const emailOptOut = asOptOut(b.email_opted_out, "email_opted_out", true);
+  if (!emailOptOut.ok) return { ok: false, error: emailOptOut.error };
+
   return {
     ok: true,
     value: {
@@ -286,6 +318,8 @@ export function parseContactCreate(
       tags,
       pipelineStage: pipelineStage.length === 0 ? null : pipelineStage,
       territoryId: territoryId.length === 0 ? null : territoryId,
+      smsOptedOut: smsOptOut.value ?? false,
+      emailOptedOut: emailOptOut.value ?? false,
     },
   };
 }
@@ -360,6 +394,12 @@ export function parseContactPatch(
     }
     patch.territoryId = v.length === 0 ? null : v;
   }
+  const smsOptOut = asOptOut(b.sms_opted_out, "sms_opted_out", false);
+  if (!smsOptOut.ok) return { ok: false, error: smsOptOut.error };
+  if (smsOptOut.value) patch.smsOptedOut = true;
+  const emailOptOut = asOptOut(b.email_opted_out, "email_opted_out", false);
+  if (!emailOptOut.ok) return { ok: false, error: emailOptOut.error };
+  if (emailOptOut.value) patch.emailOptedOut = true;
 
   return { ok: true, value: patch };
 }
